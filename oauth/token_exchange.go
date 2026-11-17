@@ -66,9 +66,11 @@ func (r TokenExchangeRequest) LogValue() slog.Value { return r.printed().LogValu
 // String, GoString, and LogValue leave out AccessToken, RefreshToken, and IDToken.
 // encoding/json writes them.
 type TokenResponse struct {
-	AccessToken     string   `json:"access_token"`
-	TokenType       string   `json:"token_type"`
-	ExpiresIn       int      `json:"expires_in,omitempty"`
+	AccessToken string `json:"access_token"`
+	TokenType   string `json:"token_type"`
+	// ExpiresIn is the token's lifetime in seconds, or nil when the response
+	// carried none, so that 0 means only a token that has already expired.
+	ExpiresIn       *int     `json:"expires_in,omitempty"`
 	RefreshToken    string   `json:"refresh_token,omitempty"`
 	IDToken         string   `json:"id_token,omitempty"`
 	Scope           []string `json:"scope,omitempty"`
@@ -383,7 +385,8 @@ func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 	}
 
 	if v, ok := raw["expires_in"].(float64); ok {
-		result.ExpiresIn = int(v)
+		expiresIn := int(v)
+		result.ExpiresIn = &expiresIn
 	}
 	if v, ok := raw["refresh_token"].(string); ok {
 		result.RefreshToken = v
