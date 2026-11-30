@@ -1,5 +1,6 @@
 [tool.commitizen]
 name = "cz_customize"
+template = "scripts/changelog.md.j2"
 version = "0.45.3"
 tag_format = "v${version}"
 update_changelog_on_bump = true
@@ -7,6 +8,7 @@ bump_message = "bump: credentials-go $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
+commit_parser = '\A(?:(?:[A-Za-z0-9-]+:[ \t][^\r\n]*\r?\n)*BREAKING[- ]CHANGE(?:\([^()\r\n]+\))?:[ \t]*(?P<footer>[^\r\n]+(?:\r?\n(?![ \t]*(?:[A-Za-z0-9-]+:|BREAKING[- ]CHANGE))[^\r\n]+)*)|(?:(?=[a-z]+(?:\([^()\r\n]+\))?(?P<breaking>!):))?(?P<message>[^\r\n]+))'
 # The optional (\(.+\))? scope group is required: without it a scoped subject like
 # "feat(oauth): ..." does not match, so cz reports no unreleased changes and the release
 # is silently skipped. Literal string so the regex backslashes are not TOML-escaped.
