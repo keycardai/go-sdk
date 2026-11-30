@@ -13,6 +13,9 @@ import time
 from pathlib import Path
 
 
+NO_COMMITS_TO_BUMP = 21
+
+
 def run_command(cmd: list[str], cwd: str | None = None) -> tuple[int, str, str]:
     """Run a command and return exit code, stdout, and stderr."""
     try:
@@ -92,16 +95,16 @@ def has_unreleased_changes() -> bool:
     return False
 
 
-def run_bump() -> bool:
-    """Run commitizen bump."""
+def run_bump() -> int:
+    """Run commitizen bump and return its exit code."""
     print("Running version bump...")
     exit_code, stdout, stderr = run_command(["cz", "bump", "--changelog", "--yes"])
-    if exit_code != 0:
+    if exit_code == 0:
+        print("Version bump completed successfully")
+        print(stdout)
+    elif exit_code != NO_COMMITS_TO_BUMP:
         print(f"Failed to bump version: {stderr}")
-        return False
-    print("Version bump completed successfully")
-    print(stdout)
-    return True
+    return exit_code
 
 
 # Sub-modules with their own go.mod. Each has a <dir>/.cz.toml whose tag_format
@@ -204,7 +207,11 @@ def main():
         sys.exit(1)
 
     if has_unreleased_changes():
-        if not run_bump():
+        exit_code = run_bump()
+        if exit_code == NO_COMMITS_TO_BUMP:
+            print("No release-worthy commits. Skipping bump.")
+            return
+        if exit_code != 0:
             sys.exit(1)
     else:
         print("No unreleased changes detected. Skipping root bump.")
