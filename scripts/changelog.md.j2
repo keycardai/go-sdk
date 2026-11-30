@@ -22,7 +22,8 @@
 
 {% for change in breaking %}
 - {{ change.message }}
-{% for line in (change.body or "").split("\n") %}
+{% set note = namespace(active=false) %}
+{% for line in (change.body or "").splitlines() %}
 {% set token, colon, value = line.partition(":") %}
 {% set kind, opening, scoped = line.partition("(") %}
 {% if opening and kind in ("BREAKING CHANGE", "BREAKING-CHANGE") %}
@@ -37,9 +38,16 @@
 {% set token, colon, value = (kind ~ scoped[boundary.offset + 1:]).partition(":") %}
 {% endif %}
 {% endif %}
-{% if colon and token.removesuffix("!") in ("BREAKING CHANGE", "BREAKING-CHANGE") and value | trim %}
+{% if colon and token.removesuffix("!") in ("BREAKING CHANGE", "BREAKING-CHANGE") %}
+{% set note.active = true %}
 
+{% if value | trim %}
   {{ value | trim }}
+{% endif %}
+{% elif not line.strip() or line.startswith("* ") or not line.strip("-") %}
+{% set note.active = false %}
+{% elif note.active %}
+  {{ line }}
 {% endif %}
 {% endfor %}
 {% endfor %}
