@@ -8,8 +8,10 @@
 //
 // Configuration (environment variables):
 //
-//	KEYCARD_RESOURCE      Resource indicator to request a token for (required)
-//	KEYCARD_RESOURCE_URL  URL to GET with the token (optional; default KEYCARD_RESOURCE)
+//	KEYCARD_RESOURCE      Resource indicator to request a token for: an https URL,
+//	                      or http on a loopback host (required)
+//	KEYCARD_RESOURCE_URL  URL to GET (optional; default KEYCARD_RESOURCE). The
+//	                      token is attached only on KEYCARD_RESOURCE's origin.
 //	KEYCARD_SCOPES        Space-separated scopes (optional)
 //	KEYCARD_ORG           Organization id (required for the keycard agent daemon)
 //	KEYCARD_ZONE          Zone id (required for the keycard agent daemon)
