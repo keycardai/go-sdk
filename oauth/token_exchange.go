@@ -82,9 +82,14 @@ type TokenResponse struct {
 }
 
 func (t TokenResponse) printed() printed.Struct {
+	// Print the lifetime, not the pointer's address; nil prints as <nil>.
+	var expiresIn any
+	if t.ExpiresIn != nil {
+		expiresIn = *t.ExpiresIn
+	}
 	return printed.Struct{Type: "oauth.TokenResponse", Fields: []printed.Field{
 		{Name: "TokenType", Key: "token_type", Value: t.TokenType},
-		{Name: "ExpiresIn", Key: "expires_in", Value: t.ExpiresIn},
+		{Name: "ExpiresIn", Key: "expires_in", Value: expiresIn},
 		{Name: "Scope", Key: "scope", Value: t.Scope},
 		{Name: "IssuedTokenType", Key: "issued_token_type", Value: t.IssuedTokenType},
 		{Name: "UserID", Key: "user_id", Value: t.UserID},

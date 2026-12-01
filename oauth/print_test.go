@@ -84,7 +84,7 @@ func TestPrintLeavesOutSecrets(t *testing.T) {
 	}
 
 	token := &TokenResponse{
-		AccessToken: "access-token", TokenType: "Bearer", ExpiresIn: 3600, RefreshToken: "refresh-token",
+		AccessToken: "access-token", TokenType: "Bearer", ExpiresIn: intPtr(3600), RefreshToken: "refresh-token",
 		IDToken: "id-token", Scope: []string{"openid"}, IssuedTokenType: "urn:ietf:params:oauth:token-type:access_token",
 	}
 	tokenFile := filepath.Join(t.TempDir(), "token")
@@ -146,6 +146,12 @@ func TestPrintLeavesOutSecrets(t *testing.T) {
 			value:   token,
 			want:    "{TokenType:Bearer ExpiresIn:3600 Scope:[openid] IssuedTokenType:urn:ietf:params:oauth:token-type:access_token UserID:}",
 			secrets: []string{"access-token", "refresh-token", "id-token"},
+		},
+		{
+			name:    "TokenResponse with no expires_in",
+			value:   &TokenResponse{AccessToken: "access-token", TokenType: "Bearer"},
+			want:    "{TokenType:Bearer ExpiresIn:<nil> Scope:[] IssuedTokenType: UserID:}",
+			secrets: []string{"access-token"},
 		},
 		{
 			name: "TokenExchangeRequest",
