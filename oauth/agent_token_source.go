@@ -328,7 +328,7 @@ func tokenFromIssueTokenResponse(raw []byte, now time.Time) (*TokenResponse, err
 	// which the check on raw cannot see. A bearer token is ASCII (RFC 6750), so
 	// refusing U+FFFD outright loses no real token.
 	if strings.ContainsRune(out.Token, utf8.RuneError) {
-		return nil, &AgentResponseError{Message: "IssueToken response token is not valid UTF-8"}
+		return nil, &AgentResponseError{Message: "IssueToken response token holds U+FFFD, the replacement for invalid UTF-8"}
 	}
 
 	tok := &TokenResponse{AccessToken: out.Token, TokenType: "Bearer"}
