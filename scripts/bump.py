@@ -208,10 +208,10 @@ def main():
 
     if has_unreleased_changes():
         exit_code = run_bump()
+        # Exit 21 leaves the root untouched; sub-modules still get their tags.
         if exit_code == NO_COMMITS_TO_BUMP:
-            print("No release-worthy commits. Skipping bump.")
-            return
-        if exit_code != 0:
+            print("No release-worthy commits. Skipping root bump.")
+        elif exit_code != 0:
             sys.exit(1)
     else:
         print("No unreleased changes detected. Skipping root bump.")
