@@ -163,6 +163,17 @@ func TestAgentError(t *testing.T) {
 	if err.Message != long {
 		t.Error("Message was changed")
 	}
+
+	// 64 bytes falls mid-rune after the leading "x", as for Message.
+	code := "x" + strings.Repeat("é", 64<<10)
+	err = &AgentError{Code: code, Message: "m"}
+	got = err.Error()
+	if want := "keycard agent: " + code[:maxAgentErrorCodeBytes-1] + "... (truncated): m"; got != want {
+		t.Errorf("got %d bytes, want the first %d bytes of Code on a rune boundary: %q", len(got), maxAgentErrorCodeBytes-1, got)
+	}
+	if err.Code != code {
+		t.Error("Code was changed")
+	}
 }
 
 func TestAgentResponseError(t *testing.T) {

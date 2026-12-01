@@ -25,7 +25,8 @@ const (
 // carrying a Connect error. Code is the Connect error code, one of the
 // AgentCode* constants or a code this package does not know yet. Message is the
 // agent's explanation, which names the remedy where there is one. Error prints
-// at most the first 1 KiB of Message; Message itself is kept whole.
+// at most the first 64 bytes of Code and 1 KiB of Message; the fields themselves
+// are kept whole, so the predicates match the code as received.
 //
 // Not every code has a predicate. invalid_argument, for instance, is what the
 // agent answers when it has no org or zone to resolve [WithAgentAppID] against;
@@ -37,20 +38,29 @@ type AgentError struct {
 	Message string
 }
 
-// maxAgentErrorMessageBytes bounds what Error prints of a message the agent
-// chose, since errors end up in logs.
-const maxAgentErrorMessageBytes = 1 << 10
+// maxAgentErrorCodeBytes and maxAgentErrorMessageBytes bound what Error prints
+// of the code and message the agent chose, since errors end up in logs. Every
+// code the agent sends today is under 20 bytes.
+const (
+	maxAgentErrorCodeBytes    = 64
+	maxAgentErrorMessageBytes = 1 << 10
+)
 
 func (e *AgentError) Error() string {
-	msg := e.Message
-	if len(msg) > maxAgentErrorMessageBytes {
-		cut := maxAgentErrorMessageBytes
-		for cut > 0 && !utf8.RuneStart(msg[cut]) {
-			cut--
-		}
-		msg = msg[:cut] + "... (truncated)"
+	return "keycard agent: " + truncateForError(e.Code, maxAgentErrorCodeBytes) + ": " +
+		truncateForError(e.Message, maxAgentErrorMessageBytes)
+}
+
+// truncateForError cuts s to at most n bytes on a rune boundary and marks the
+// cut.
+func truncateForError(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return "keycard agent: " + e.Code + ": " + msg
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "... (truncated)"
 }
 
 // Retryable reports whether repeating the request unchanged could succeed: true
