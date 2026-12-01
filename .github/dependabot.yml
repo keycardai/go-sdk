@@ -1,0 +1,47 @@
+# Keeps Go modules and GitHub Actions dependencies current.
+# Group minor and patch version updates, and keep security updates separate.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /spiffe
+      - /examples/mcp-server-mark3labs
+      - /examples/mcp-server-official
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
