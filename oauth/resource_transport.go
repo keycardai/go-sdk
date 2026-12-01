@@ -2,7 +2,6 @@ package oauth
 
 import (
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -142,49 +141,6 @@ func (t *ResourceTransport) resourceOrigin() (string, error) {
 		return "", &ConfigurationError{Message: fmt.Sprintf("ResourceTransport: Resource %q is http with a host that is not loopback; the token would be sent in the clear", t.Resource)}
 	}
 	return originOf(u), nil
-}
-
-// validOrigin reports whether u is an https URL with a host, or an http URL
-// with a loopback host.
-func validOrigin(u *url.URL) bool {
-	host := u.Hostname()
-	if host == "" {
-		return false
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "https":
-		return true
-	case "http":
-		if strings.EqualFold(host, "localhost") {
-			return true
-		}
-		ip := net.ParseIP(host)
-		if ip == nil {
-			return false
-		}
-		if strings.Contains(host, ":") {
-			return ip.Equal(net.IPv6loopback)
-		}
-		return ip.IsLoopback()
-	default:
-		return false
-	}
-}
-
-// originOf returns the scheme, host and port of u, with the default port
-// filled in for http and https.
-func originOf(u *url.URL) string {
-	scheme := strings.ToLower(u.Scheme)
-	port := u.Port()
-	if port == "" {
-		switch scheme {
-		case "http":
-			port = "80"
-		case "https":
-			port = "443"
-		}
-	}
-	return scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
 // closeRequestBody honors the RoundTripper contract that RoundTrip closes the
