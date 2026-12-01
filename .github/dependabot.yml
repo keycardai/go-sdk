@@ -1,0 +1,67 @@
+# Keeps go-sdk's Go modules and workflow actions current.
+#
+# Groups:
+#   - third-party: minor and patch version updates in one PR per ecosystem
+#     (majors open as single PRs).
+#   - security: security updates, kept separate from version updates so fixes
+#     are never held back.
+#
+# Cooldown applies 30/7/3 days to major/minor/patch version updates. It never
+# applies to security updates.
+#
+# spiffe and the examples resolve github.com/keycardai/go-sdk through a local
+# replace directive, so that module is ignored.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /spiffe
+      - /examples/mcp-server-mark3labs
+      - /examples/mcp-server-official
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    ignore:
+      - dependency-name: github.com/keycardai/go-sdk
+    groups:
+      third-party:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    cooldown:
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 3
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
