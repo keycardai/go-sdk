@@ -338,9 +338,19 @@ func dialledSocket(t *testing.T, opts ...AgentTokenSourceOption) error {
 	if err == nil {
 		t.Fatal("ResourceToken succeeded against an absent socket")
 	}
+	var netErr *NetworkError
+	if !errors.As(err, &netErr) {
+		t.Fatalf("got %v, want *NetworkError", err)
+	}
 	var opErr *net.OpError
 	if !errors.As(err, &opErr) {
 		t.Fatalf("got %v, want an error wrapping *net.OpError", err)
+	}
+	if !netErr.Retryable() {
+		t.Errorf("Retryable: got false for %v", err)
+	}
+	if matched := matchingPredicates(err); matched != nil {
+		t.Errorf("matching predicates: got %v, want none", matched)
 	}
 	return err
 }
@@ -876,6 +886,10 @@ func TestAgentTokenSource_CancelledContext(t *testing.T) {
 	_, err := mustAgentTokenSource(t, WithAgentSocket(path)).ResourceToken(ctx, "https://api.example.com")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("got %v, want context.DeadlineExceeded", err)
+	}
+	var netErr *NetworkError
+	if !errors.As(err, &netErr) {
+		t.Fatalf("got %v, want *NetworkError", err)
 	}
 	if msg := err.Error(); strings.Contains(msg, "cannot reach") || !strings.Contains(msg, "ended") {
 		t.Errorf("a cancelled request reads as an unreachable agent: %v", err)

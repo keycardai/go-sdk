@@ -180,9 +180,10 @@ func NewAgentTokenSource(opts ...AgentTokenSourceOption) (*AgentTokenSource, err
 // Errors: a *ConfigurationError for an empty resource or an unresolvable
 // socket; an *AgentError when the agent refuses (see the Is* predicates); an
 // *HTTPError for a non-200 response that is not a Connect error; an
-// *AgentResponseError for a 200 response that cannot be used. A transport
-// failure is returned wrapped, so errors.Is and errors.As reach the
-// underlying net error, with a message naming the socket and how it was chosen.
+// *AgentResponseError for a 200 response that cannot be used; a *NetworkError
+// when the socket cannot be reached or the connection fails mid-request, with a
+// message naming the socket and how it was chosen. The *NetworkError unwraps to
+// the underlying net error, and to the context's error when ctx ended the call.
 func (a *AgentTokenSource) ResourceToken(ctx context.Context, resource string, scopes ...string) (*TokenResponse, error) {
 	if resource == "" {
 		return nil, &ConfigurationError{Message: "keycard agent: resource is required"}
@@ -459,17 +460,18 @@ func (s agentSocket) supportedOn(goos string) (agentSocket, error) {
 }
 
 // transportError wraps a failure to reach the agent, or a connection lost
-// mid-request, naming the socket and the rule that chose it.
+// mid-request, in a *NetworkError naming the socket and the rule that chose it.
 func (s agentSocket) transportError(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return fmt.Errorf("keycard agent: request to socket %s ended: %w", s.path, err)
-	}
-	switch s.rule {
-	case agentSocketFromOption:
-		return fmt.Errorf("keycard agent: cannot reach socket %s (set by WithAgentSocket): %w", s.path, err)
-	case agentSocketFromEnv:
-		return fmt.Errorf("keycard agent: cannot reach socket %s (named by %s): %w", s.path, AgentSocketEnv, err)
+	var msg string
+	switch {
+	case ctx.Err() != nil:
+		msg = "keycard agent: request to socket " + s.path + " ended"
+	case s.rule == agentSocketFromOption:
+		msg = "keycard agent: cannot reach socket " + s.path + " (set by WithAgentSocket)"
+	case s.rule == agentSocketFromEnv:
+		msg = "keycard agent: cannot reach socket " + s.path + " (named by " + AgentSocketEnv + ")"
 	default:
-		return fmt.Errorf("keycard agent: cannot reach socket %s (the keycard agent daemon's default socket; start the daemon with `keycard agent start`, or run this application under `keycard run`): %w", s.path, err)
+		msg = "keycard agent: cannot reach socket " + s.path + " (the keycard agent daemon's default socket; start the daemon with `keycard agent start`, or run this application under `keycard run`)"
 	}
+	return &NetworkError{Message: msg, Err: err}
 }
