@@ -25,6 +25,8 @@ type fakeZone struct {
 	exchanges    int
 	lastClientID string
 	reject       bool
+	// token replaces the default Bearer token response when set.
+	token map[string]any
 }
 
 func newFakeZone(t *testing.T) *fakeZone {
@@ -44,6 +46,7 @@ func newFakeZone(t *testing.T) *fakeZone {
 		z.exchanges++
 		z.lastClientID = id
 		reject := z.reject
+		token := z.token
 		z.mu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")
@@ -55,11 +58,14 @@ func newFakeZone(t *testing.T) *fakeZone {
 			})
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token": "exchanged-token",
-			"token_type":   "bearer",
-			"expires_in":   3600,
-		})
+		if token == nil {
+			token = map[string]any{
+				"access_token": "exchanged-token",
+				"token_type":   "bearer",
+				"expires_in":   3600,
+			}
+		}
+		_ = json.NewEncoder(w).Encode(token)
 	})
 	t.Cleanup(z.Close)
 	return z
@@ -879,5 +885,74 @@ func TestDelegationClient_Invoke_RejectsEmptySubjectToken(t *testing.T) {
 	var cfgErr *ConfigurationError
 	if !errors.As(err, &cfgErr) {
 		t.Fatalf("error: got %v, want ConfigurationError", err)
+	}
+}
+
+// Invoke sends the exchanged token as Bearer and refuses any other token_type
+// (credential-placement.md, Integrations). A refused token is not sent to the
+// agent.
+func TestDelegationClient_Invoke_TokenType(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		token map[string]any
+		// wantRefused is true when Invoke returns unsupported_token_type.
+		wantRefused bool
+	}{
+		{name: "Bearer", token: map[string]any{"access_token": "the-token", "token_type": "Bearer"}},
+		{name: "lower-case bearer", token: map[string]any{"access_token": "the-token", "token_type": "bearer"}},
+		{name: "no token_type", token: map[string]any{"access_token": "the-token"}},
+		{name: "Basic", wantRefused: true,
+			token: map[string]any{"access_token": "the-token", "token_type": "Basic", "user_id": "svc"}},
+		{name: "Keycard-API-Key", wantRefused: true, token: map[string]any{
+			"access_token": "the-token",
+			"token_type":   "Keycard-API-Key",
+			"method":       map[string]any{"in": "header", "name": "X-API-Key"},
+		}},
+		{name: "Keycard-Password", wantRefused: true, token: map[string]any{
+			"access_token": "the-token",
+			"token_type":   "Keycard-Password",
+			"username":     "the-user",
+			"method": map[string]any{
+				"username": map[string]any{"in": "header", "name": "X-User"},
+				"password": map[string]any{"in": "header", "name": "X-Secret"},
+			},
+		}},
+		{name: "MAC", wantRefused: true, token: map[string]any{"access_token": "the-token", "token_type": "MAC"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			zone := newFakeZone(t)
+			zone.token = tc.token
+			agent := newFakeAgent(t)
+
+			client, err := NewDelegationClient(zone.URL, "agent-client", "agent-secret")
+			if err != nil {
+				t.Fatalf("NewDelegationClient: %v", err)
+			}
+			_, err = client.Invoke(context.Background(), agent.URL, "user-token", NewTextMessage("hi"))
+
+			if !tc.wantRefused {
+				if err != nil {
+					t.Fatalf("Invoke: %v", err)
+				}
+				if got := agent.bearer(); got != "Bearer the-token" {
+					t.Errorf("Authorization: got %q, want %q", got, "Bearer the-token")
+				}
+				return
+			}
+			var pe *oauth.CredentialPlacementError
+			if !errors.As(err, &pe) || pe.Reason != oauth.PlacementUnsupportedTokenType {
+				t.Fatalf("Invoke error: got %v, want an unsupported_token_type *oauth.CredentialPlacementError", err)
+			}
+			var ie *InvocationError
+			if !errors.As(err, &ie) {
+				t.Errorf("Invoke error %T is not an *InvocationError", err)
+			}
+			if strings.Contains(err.Error(), "the-token") {
+				t.Errorf("Invoke error includes the token: %v", err)
+			}
+			if n := agent.invocationCount(); n != 0 {
+				t.Errorf("agent invocations: got %d, want 0", n)
+			}
+		})
 	}
 }
