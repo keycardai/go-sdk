@@ -3,6 +3,7 @@ package oauth
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -171,7 +172,10 @@ func (t *accessTransport) checkRedirect(req *http.Request, via []*http.Request) 
 	if t.cfg.allowRedirect(via[len(via)-1].URL, req.URL) {
 		return nil
 	}
-	token, _ := t.ac.Access(resource)
+	token, err := t.ac.Access(resource)
+	if err != nil {
+		return err
+	}
 	return &CredentialPlacementError{
 		Reason:    PlacementRedirectRefused,
 		TokenType: tokenTypeOf(token),
@@ -217,9 +221,7 @@ func requestChain(req *http.Request) []*url.URL {
 		r = r.Response.Request
 		urls = append(urls, r.URL)
 	}
-	for i, j := 0, len(urls)-1; i < j; i, j = i+1, j-1 {
-		urls[i], urls[j] = urls[j], urls[i]
-	}
+	slices.Reverse(urls)
 	return urls
 }
 
@@ -228,6 +230,8 @@ func requestChain(req *http.Request) []*url.URL {
 func (ac *AccessContext) resourceFor(u *url.URL) (string, error) {
 	origin := originOf(u)
 	path := normalizePath(u.EscapedPath())
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	best, bestLen, tied := "", -1, false
 	consider := func(resource string) {
 		r, err := url.Parse(resource)

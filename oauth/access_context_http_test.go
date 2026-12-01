@@ -2,10 +2,13 @@ package oauth
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -571,5 +574,139 @@ func TestAccessContextTransport_ResponseRequest(t *testing.T) {
 	}
 	if got, want := resource.sent[len(resource.sent)-1].URL, "https://api.example/mcp?api_key=the-api-key"; got != want {
 		t.Errorf("sent URL: got %s, want %s", got, want)
+	}
+}
+
+// roundTripFunc is an http.RoundTripper made from a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// The resource gets an error after the first request and before its refused
+// redirect. The client returns the resource error, not redirect_refused.
+func TestAccessContextHTTPClient_ResourceErrorBeforeRedirect(t *testing.T) {
+	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: keyToken("k")})
+	client := ac.HTTPClient()
+	client.Transport = ac.Transport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		ac.SetResourceError(testResource, ErrorDetail{Message: "token revoked"})
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {"https://other.example/x"}},
+			Body:       http.NoBody,
+			Request:    req,
+		}, nil
+	}))
+
+	_, err := client.Get(testResource + "/x")
+	var ae *ResourceAccessError
+	if !errors.As(err, &ae) || ae.Message != "token revoked" {
+		t.Fatalf("Get: got %v, want *ResourceAccessError %q", err, "token revoked")
+	}
+}
+
+// Requests through one client run while another goroutine changes the
+// AccessContext. The race detector fails this test if AccessContext does not
+// lock its fields. Each request gets 200 or the resource error that the other
+// goroutine sets.
+func TestAccessContextHTTPClient_ConcurrentChanges(t *testing.T) {
+	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: keyToken("k")})
+	client := ac.HTTPClient()
+	client.Transport = ac.Transport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
+	}))
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			other := NewAccessContextWithTokens(map[string]*TokenResponse{testResource + "/" + strconv.Itoa(i%4): keyToken("k")})
+			ac.Merge(other)
+			other.Merge(ac)
+			ac.SetResourceError(testResource, ErrorDetail{Message: "exchange failed"})
+			ac.SetToken(testResource, keyToken("k"))
+			_ = ac.String()
+		}
+	}()
+	for g := 0; g < 4; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				resp, err := client.Get(testResource + "/x")
+				if err != nil {
+					var ae *ResourceAccessError
+					if !errors.As(err, &ae) || ae.Message != "exchange failed" {
+						t.Errorf("Get: got %v, want nil or *ResourceAccessError %q", err, "exchange failed")
+					}
+					continue
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					t.Errorf("status: got %d, want 200", resp.StatusCode)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// normalizePath applies the percent-encoding normalizations of RFC 3986
+// section 6.2.2: upper-case hex digits (6.2.2.1) and decode unreserved
+// characters (6.2.2.2). It does not touch any other part of the path.
+func TestNormalizePath(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"empty", "", ""},
+		{"no escapes", "/mcp/tools", "/mcp/tools"},
+		{"root", "/", "/"},
+		// RFC 3986 section 6.2.2.1: "%3a" and "%3A" are equivalent.
+		{"lower-case hex digits", "/a%3ab", "/a%3Ab"},
+		{"mixed-case hex digits", "/%aF", "/%AF"},
+		// RFC 3986 section 2.3: "%7E" and "~" are equivalent.
+		{"tilde", "/%7Euser", "/~user"},
+		{"tilde, lower-case hex", "/%7euser", "/~user"},
+		{"unreserved letters and digits", "/%41%7A%30%39", "/Az09"},
+		{"unreserved marks", "/%2D%2E%5F%7E", "/-._~"},
+		// RFC 3986 section 6.2.2, the example path after case and
+		// percent-encoding normalization.
+		{"RFC 3986 6.2.2 example", "/b/%63/%7bfoo%7d", "/b/c/%7Bfoo%7D"},
+		// RFC 3986 section 2.2: an escaped reserved character is not the
+		// same as the character itself.
+		{"escaped slash stays encoded", "/group%2fproject", "/group%2Fproject"},
+		{"escaped question mark stays encoded", "/a%3Fb", "/a%3Fb"},
+		{"escaped percent stays encoded", "/100%25", "/100%25"},
+		{"escaped space stays encoded", "/a%20b", "/a%20b"},
+		{"UTF-8 escapes stay encoded", "/caf%c3%a9", "/caf%C3%A9"},
+		{"escape at end of path", "/a%41", "/aA"},
+		{"escape at start of path", "%41/a", "A/a"},
+		// url.Parse rejects these, so they do not reach normalizePath from
+		// a URL. normalizePath leaves them unchanged.
+		{"truncated escape", "/a%4", "/a%4"},
+		{"lone percent at end", "/a%", "/a%"},
+		{"non-hex escape", "/a%zzb", "/a%zzb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := normalizePath(tc.in); got != tc.want {
+				t.Errorf("normalizePath(%q): got %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// Every escaped octet decodes when it is in the unreserved set of RFC 3986
+// section 2.3, and otherwise stays encoded with upper-case hex digits.
+func TestNormalizePath_EveryOctet(t *testing.T) {
+	const unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+	for c := 0; c < 256; c++ {
+		in := fmt.Sprintf("%%%02x", c)
+		want := fmt.Sprintf("%%%02X", c)
+		if strings.IndexByte(unreserved, byte(c)) >= 0 {
+			want = string(rune(c))
+		}
+		if got := normalizePath(in); got != want {
+			t.Errorf("normalizePath(%q): got %q, want %q", in, got, want)
+		}
 	}
 }
