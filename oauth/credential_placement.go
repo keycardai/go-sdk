@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/keycardai/go-sdk/internal/ascii"
 	"github.com/keycardai/go-sdk/internal/printed"
 )
 
@@ -238,7 +239,7 @@ func tokenTypeName(t string) string {
 		return TokenTypeBearer
 	}
 	for _, known := range []string{TokenTypeBearer, TokenTypeBasic, TokenTypeKeycardAPIKey, TokenTypeKeycardPassword} {
-		if strings.EqualFold(t, known) {
+		if ascii.EqualFold(t, known) {
 			return known
 		}
 	}
@@ -339,7 +340,7 @@ func (p TokenPresentation) scrub(err error) error {
 func takeHeader(h http.Header, name string) []string {
 	var values []string
 	for key, v := range h {
-		if strings.EqualFold(key, name) {
+		if ascii.EqualFold(key, name) {
 			values = append(values, v...)
 			delete(h, key)
 		}
@@ -535,7 +536,7 @@ func (p *placer) password() error {
 	if err != nil {
 		return err
 	}
-	if user.in == pass.in && strings.EqualFold(user.name, pass.name) {
+	if user.in == pass.in && ascii.EqualFold(user.name, pass.name) {
 		return p.refuse(PlacementInvalidMethod, "method.username and method.password both name %s %q", user.in, user.name)
 	}
 

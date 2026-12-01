@@ -374,7 +374,8 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		{clientCase: clientCase{name: "nil token", url: "/x",
 			tokens: map[string]*TokenResponse{testResource: nil}},
 			wantReason: PlacementInvalidCredential},
-		// Spec row 28.
+		// The spec's loopback hosts are localhost, 127.0.0.0/8 and ::1. An
+		// IPv4-mapped IPv6 address is not one of them.
 		{clientCase: clientCase{name: "IPv4-mapped loopback is not loopback", url: "http://[::ffff:127.0.0.1]/x",
 			tokens: map[string]*TokenResponse{"http://[::ffff:127.0.0.1]": keyToken(key)}},
 			wantReason: PlacementInvalidOrigin},
@@ -708,5 +709,42 @@ func TestNormalizePath_EveryOctet(t *testing.T) {
 		if got := normalizePath(in); got != want {
 			t.Errorf("normalizePath(%q): got %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A hop that leaves the resource goes out without the credential. The
+// Location of its response still loses the placed query parameter, because a
+// server can echo the key there. The client stops at that response so the test
+// can read its Location.
+func TestAccessContextTransport_LocationScrubbedAfterCredentialDropped(t *testing.T) {
+	resource := &fakeResource{redirects: map[string]string{
+		"https://api.example/a/1":    "/public",
+		"https://api.example/public": "/next?api_key=k&x=1",
+	}}
+	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource + "/a": queryToken("k")})
+	client := &http.Client{
+		Transport: ac.Transport(resource),
+		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+			if len(via) == 2 {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+
+	resp, err := client.Get(testResource + "/a/1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	resp.Body.Close()
+	if got, want := resp.Header.Get("Location"), "/next?x=1"; got != want {
+		t.Errorf("Location: got %q, want %q", got, want)
+	}
+	var sent []string
+	for _, s := range resource.sent {
+		sent = append(sent, s.URL)
+	}
+	if want := []string{"https://api.example/a/1?api_key=k", "https://api.example/public"}; !reflect.DeepEqual(sent, want) {
+		t.Errorf("sent: got %q, want %q", sent, want)
 	}
 }

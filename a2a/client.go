@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/keycardai/go-sdk/internal/ascii"
 	"github.com/keycardai/go-sdk/internal/printed"
 	"github.com/keycardai/go-sdk/oauth"
 )
@@ -259,7 +260,7 @@ func (c *DelegationClient) Invoke(ctx context.Context, target, subjectToken stri
 	if err != nil {
 		return nil, fmt.Errorf("a2a delegation: token exchange for %s: %w", audience, err)
 	}
-	if t := tokenResp.TokenType; t != "" && !strings.EqualFold(t, oauth.TokenTypeBearer) {
+	if t := tokenResp.TokenType; t != "" && !ascii.EqualFold(t, oauth.TokenTypeBearer) {
 		return nil, &InvocationError{Message: "sending token", Err: &oauth.CredentialPlacementError{
 			Reason:    oauth.PlacementUnsupportedTokenType,
 			TokenType: t,

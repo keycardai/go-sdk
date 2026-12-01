@@ -1,10 +1,13 @@
 package oauth
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
@@ -98,6 +101,10 @@ func TestNewTokenPresentation(t *testing.T) {
 		// Spec row 17.
 		{name: "cookie key with every cookie-octet", token: apiKeyToken(cookieKey, `{"in":"cookie","name":"k"}`),
 			want: TokenPresentation{Headers: map[string]string{}, Query: map[string]string{}, Cookies: map[string]string{"k": cookieKey}}},
+		// Entry names compare by ASCII case only. "ſ" (U+017F) is not "s".
+		{name: "password entry names differ by a non-ASCII letter", token: passwordToken("u", "p",
+			`{"username":{"in":"query","name":"\u017fid"},"password":{"in":"query","name":"sid"}}`),
+			want: TokenPresentation{Headers: map[string]string{}, Query: map[string]string{"\u017fid": "u", "sid": "p"}, Cookies: map[string]string{}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := NewTokenPresentation(tc.token, tc.opts...)
@@ -131,6 +138,12 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 		{name: "unknown token type", want: PlacementUnsupportedTokenType, cases: []refusal{
 			{token: &TokenResponse{AccessToken: secret, TokenType: "MAC"}},
 			{token: &TokenResponse{AccessToken: secret, TokenType: " Bearer "}},
+		}},
+		// Token types compare by ASCII case only. "ſ" (U+017F) is not
+		// "s", and the Kelvin sign (U+212A) is not "K".
+		{name: "token type that matches only with Unicode case folding", want: PlacementUnsupportedTokenType, cases: []refusal{
+			{token: &TokenResponse{AccessToken: secret, TokenType: "Ba\u017fic", UserID: "svc"}},
+			{token: &TokenResponse{AccessToken: secret, TokenType: "\u212aeycard-API-Key", Method: []byte(`{"in":"header","name":"X-API-Key"}`)}},
 		}},
 		// Spec row 19.
 		{name: "token type N_A", want: PlacementUnsupportedTokenType, cases: []refusal{{token: &TokenResponse{AccessToken: secret, TokenType: "N_A"}}}},
@@ -333,29 +346,30 @@ func TestCredentialPlacementError_Retryable(t *testing.T) {
 }
 
 // Token Exchange rows 28 to 31 (specs/oauth-client/token-exchange.md) and
-// Client Credentials rows 5a to 5c. Both grants parse the response with
-// deserializeTokenResponse, which keeps token_type, user_id, username and
-// method as received.
-func TestDeserializeTokenResponse_PlacementMembers(t *testing.T) {
+// Client Credentials rows 5a to 5c. Each case runs through both grants against
+// a token endpoint that answers with body.
+func TestTokenResponse_PlacementMembers(t *testing.T) {
 	method := `{"username": {"in": "header", "name": "PLAID-CLIENT-ID"}, "password": {"in": "header", "name": "PLAID-SECRET"}}`
 	for _, tc := range []struct {
 		name string
 		body string
 		want TokenResponse
+		// wantErr is a substring of the error both grants return.
+		wantErr string
 	}{
-		// Token Exchange row 28.
+		// Token Exchange row 28, Client Credentials row 5a.
 		{
 			name: "Keycard-API-Key with method",
 			body: `{"access_token":"k","token_type":"Keycard-API-Key","method":{"in": "query", "name": "api_key"}}`,
 			want: TokenResponse{AccessToken: "k", TokenType: "Keycard-API-Key", Method: []byte(`{"in": "query", "name": "api_key"}`)},
 		},
-		// Token Exchange row 29.
+		// Token Exchange row 29, Client Credentials row 5b.
 		{
 			name: "Keycard-Password with username and method",
 			body: `{"access_token":"p","token_type":"Keycard-Password","username":"u","method":` + method + `}`,
 			want: TokenResponse{AccessToken: "p", TokenType: "Keycard-Password", Username: "u", Method: []byte(method)},
 		},
-		// Token Exchange row 30.
+		// Token Exchange row 30, Client Credentials row 5c.
 		{
 			name: "Basic with user_id",
 			body: `{"access_token":"p","token_type":"Basic","user_id":"svc"}`,
@@ -367,21 +381,65 @@ func TestDeserializeTokenResponse_PlacementMembers(t *testing.T) {
 			body: `{"access_token":"t","token_type":"MAC"}`,
 			want: TokenResponse{AccessToken: "t", TokenType: "MAC"},
 		},
-		// Token Exchange row 28. A null method is the same as no method.
+		// A null method is the same as no method.
 		{
 			name: "null method",
 			body: `{"access_token":"t","token_type":"Keycard-API-Key","method":null}`,
 			want: TokenResponse{AccessToken: "t", TokenType: "Keycard-API-Key"},
 		},
+		// An absent or null token_type is Bearer.
+		{
+			name: "no token_type",
+			body: `{"access_token":"t"}`,
+			want: TokenResponse{AccessToken: "t", TokenType: TokenTypeBearer},
+		},
+		{
+			name: "null token_type",
+			body: `{"access_token":"t","token_type":null}`,
+			want: TokenResponse{AccessToken: "t", TokenType: TokenTypeBearer},
+		},
+		// RFC 6749 section 5.1 and appendix A.13: token_type is a JSON string.
+		{name: "number token_type", body: `{"access_token":"t","token_type":5}`, wantErr: "token_type is not a string"},
+		{name: "object token_type", body: `{"access_token":"t","token_type":{}}`, wantErr: "token_type is not a string"},
+		{name: "boolean token_type", body: `{"access_token":"t","token_type":true}`, wantErr: "token_type is not a string"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := deserializeTokenResponse(&http.Response{Body: io.NopCloser(strings.NewReader(tc.body))})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(*got, tc.want) {
-				t.Errorf("got %+v method %s, want %+v method %s", *got, got.Method, tc.want, tc.want.Method)
-			}
+		mux := http.NewServeMux()
+		srv := httptest.NewServer(mux)
+		mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]string{"issuer": srv.URL, "token_endpoint": srv.URL + "/token"})
 		})
+		mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, tc.body)
+		})
+		grants := []struct {
+			name string
+			run  func(context.Context) (*TokenResponse, error)
+		}{
+			{"token exchange", func(ctx context.Context) (*TokenResponse, error) {
+				return NewTokenExchangeClient(srv.URL).ExchangeToken(ctx, TokenExchangeRequest{SubjectToken: "st", Resource: "urn:r"})
+			}},
+			{"client credentials", func(ctx context.Context) (*TokenResponse, error) {
+				return NewClientCredentialsClient(srv.URL, WithCCBasicAuth("id", "secret")).RequestToken(ctx, ClientCredentialsRequest{Resource: "urn:r"})
+			}},
+		}
+		for _, g := range grants {
+			t.Run(tc.name+"/"+g.name, func(t *testing.T) {
+				got, err := g.run(context.Background())
+				if tc.wantErr != "" {
+					if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+						t.Fatalf("got %+v, %v; want an error containing %q", got, err, tc.wantErr)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(*got, tc.want) {
+					t.Errorf("got %+v method %s, want %+v method %s", *got, got.Method, tc.want, tc.want.Method)
+				}
+			})
+		}
+		srv.Close()
 	}
 }

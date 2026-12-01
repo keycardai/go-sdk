@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/keycardai/go-sdk/internal/ascii"
 )
 
 // Origins as Credential Placement defines them, for every client in this
@@ -20,7 +22,7 @@ func validOrigin(u *url.URL) bool {
 	case "https":
 		return true
 	case "http":
-		if strings.EqualFold(host, "localhost") {
+		if ascii.EqualFold(host, "localhost") {
 			return true
 		}
 		ip := net.ParseIP(host)

@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// "localhost" compares by ASCII case only.
 func TestValidOrigin(t *testing.T) {
 	tests := []struct {
 		raw  string
@@ -20,7 +21,10 @@ func TestValidOrigin(t *testing.T) {
 		{"http://api.example", false},
 		{"http://128.0.0.1", false},
 		{"http://[::ffff:127.0.0.1]", false},
+		{"http://localho\u017ft", false},
+		{"http://localhost.example", false},
 		{"ftp://api.example", false},
+		{"https://", false},
 		{"urn:example:api", false},
 		{"api.example", false},
 	}

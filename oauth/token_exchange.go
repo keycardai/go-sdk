@@ -384,8 +384,10 @@ func serializeTokenExchangeRequest(req TokenExchangeRequest) url.Values {
 }
 
 // deserializeTokenResponse parses a token endpoint response. A member with the
-// wrong JSON type is ignored. token_type, user_id, username and method are kept
-// as received. NewTokenPresentation checks them.
+// wrong JSON type is ignored, except token_type: a token_type that is not a
+// JSON string or null fails the parse (RFC 6749 section 5.1 and appendix A.13).
+// token_type, user_id, username and method are kept as received.
+// NewTokenPresentation checks them.
 func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 	data, err := readBoundedBody(resp.Body)
 	if err != nil {
@@ -412,7 +414,12 @@ func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 		return nil, fmt.Errorf("token response access_token contains a control character")
 	}
 
-	tokenType := str("token_type")
+	var tokenType string
+	if v, ok := raw["token_type"]; ok && string(v) != "null" {
+		if err := json.Unmarshal(v, &tokenType); err != nil {
+			return nil, fmt.Errorf("token response token_type is not a string")
+		}
+	}
 	if tokenType == "" {
 		tokenType = TokenTypeBearer
 	}

@@ -72,8 +72,9 @@ func (ac *AccessContext) HTTPClient(opts ...PlacementOption) *http.Client {
 // resource as the first request, and every earlier hop had the credential.
 // Transport removes every header, query parameter and cookie with the name of
 // a placed field from any other hop of that request. It removes placed query
-// parameters from the Location header of each response to a request with the
-// credential, and from the URL of a *url.Error the base returns. The returned
+// parameters from the Location header of every response in a redirect chain
+// that starts under a resource, whether or not that hop had the credential,
+// and from the URL of a *url.Error the base returns. The returned
 // response's Request is the request Transport was given, without the
 // credential.
 //
@@ -97,7 +98,7 @@ type accessTransport struct {
 }
 
 func (t *accessTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	out, presentation, credentialed, err := t.prepare(req)
+	out, presentation, err := t.prepare(req)
 	if err != nil {
 		if req.Body != nil {
 			req.Body.Close()
@@ -108,36 +109,34 @@ func (t *accessTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, presentation.scrub(err)
 	}
-	if credentialed {
-		presentation.scrubLocation(resp.Header)
-	}
+	presentation.scrubLocation(resp.Header)
 	resp.Request = req
 	return resp, nil
 }
 
 // prepare returns the request to send for req and the presentation of its
-// resource's token. credentialed is true when the request has the credential.
-func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p TokenPresentation, credentialed bool, err error) {
+// resource's token.
+func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p TokenPresentation, err error) {
 	if err := t.ac.globalAccessError(); err != nil {
-		return nil, p, false, err
+		return nil, p, err
 	}
 	if hasDotSegment(req.URL) {
-		return nil, p, false, &CredentialPlacementError{Reason: PlacementInvalidPath, Message: `request path has a "." or ".." segment`}
+		return nil, p, &CredentialPlacementError{Reason: PlacementInvalidPath, Message: `request path has a "." or ".." segment`}
 	}
 	resource, credentialed, err := t.route(requestChain(req))
 	if err != nil {
-		return nil, p, false, err
+		return nil, p, err
 	}
 	if resource == "" {
-		return req, p, false, nil
+		return req, p, nil
 	}
 	token, err := t.ac.Access(resource)
 	if err != nil {
-		return nil, p, false, err
+		return nil, p, err
 	}
 	if credentialed {
 		if u, err := url.Parse(resource); err != nil || !validOrigin(u) {
-			return nil, p, false, &CredentialPlacementError{
+			return nil, p, &CredentialPlacementError{
 				Reason:    PlacementInvalidOrigin,
 				TokenType: tokenTypeOf(token),
 				Message:   "resource is an http URL whose host is not loopback",
@@ -146,7 +145,7 @@ func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p Token
 	}
 	p, err = presentToken(token, t.cfg)
 	if err != nil {
-		return nil, p, false, err
+		return nil, p, err
 	}
 	out = req.Clone(req.Context())
 	if credentialed {
@@ -154,7 +153,7 @@ func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p Token
 	} else {
 		p.remove(out)
 	}
-	return out, p, credentialed, nil
+	return out, p, nil
 }
 
 func (t *accessTransport) checkRedirect(req *http.Request, via []*http.Request) error {
