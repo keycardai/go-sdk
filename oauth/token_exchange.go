@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,11 +65,15 @@ func (r TokenExchangeRequest) LogValue() slog.Value { return r.printed().LogValu
 
 // TokenResponse represents an OAuth token endpoint response.
 //
-// String, GoString, and LogValue leave out AccessToken, RefreshToken, and IDToken.
-// encoding/json writes them.
+// String, GoString, and LogValue leave out AccessToken, RefreshToken, IDToken,
+// UserID, and Username. encoding/json writes them, so a token response decoded
+// from stored JSON is placed the same way as a fresh one.
 type TokenResponse struct {
 	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
+	// TokenType names the kind of credential: Bearer, Basic, Keycard-API-Key
+	// or Keycard-Password. It is kept as received, and is Bearer when the
+	// response has no token_type. NewTokenPresentation refuses any other value.
+	TokenType string `json:"token_type"`
 	// ExpiresIn is the token's lifetime in seconds, or nil when the response
 	// carried none, so that 0 means only a token that has already expired. A
 	// negative expires_in reads as 0, and one past math.MaxInt32 as
@@ -78,7 +83,14 @@ type TokenResponse struct {
 	IDToken         string   `json:"id_token,omitempty"`
 	Scope           []string `json:"scope,omitempty"`
 	IssuedTokenType string   `json:"issued_token_type,omitempty"`
-	UserID          string   `json:"user_id,omitempty"`
+	// UserID is the user ID of a Basic credential.
+	UserID string `json:"user_id,omitempty"`
+	// Username is the username of a Keycard-Password credential.
+	Username string `json:"username,omitempty"`
+	// Method says where to send a Keycard-API-Key or Keycard-Password
+	// credential. It holds the response's method member as received.
+	// NewTokenPresentation checks it.
+	Method json.RawMessage `json:"method,omitempty"`
 }
 
 func (t TokenResponse) printed() printed.Struct {
@@ -92,8 +104,18 @@ func (t TokenResponse) printed() printed.Struct {
 		{Name: "ExpiresIn", Key: "expires_in", Value: expiresIn},
 		{Name: "Scope", Key: "scope", Value: t.Scope},
 		{Name: "IssuedTokenType", Key: "issued_token_type", Value: t.IssuedTokenType},
-		{Name: "UserID", Key: "user_id", Value: t.UserID},
+		{Name: "Method", Key: "method", Value: compactJSON(t.Method)},
 	}}
+}
+
+// compactJSON returns raw without insignificant space, or raw as is when it
+// is not valid JSON.
+func compactJSON(raw json.RawMessage) string {
+	var b bytes.Buffer
+	if json.Compact(&b, raw) != nil {
+		return string(raw)
+	}
+	return b.String()
 }
 
 // String implements [fmt.Stringer].
@@ -361,6 +383,9 @@ func serializeTokenExchangeRequest(req TokenExchangeRequest) url.Values {
 	return params
 }
 
+// deserializeTokenResponse parses a token endpoint response. A member with the
+// wrong JSON type is ignored. token_type, user_id, username and method are kept
+// as received. NewTokenPresentation checks them.
 func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 	data, err := readBoundedBody(resp.Body)
 	if err != nil {
@@ -369,12 +394,17 @@ func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 		}
 		return nil, fmt.Errorf("reading token response: %w", err)
 	}
-	var raw map[string]any
+	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("decoding token response: %w", err)
 	}
+	str := func(key string) string {
+		var s string
+		_ = json.Unmarshal(raw[key], &s)
+		return s
+	}
 
-	accessToken, _ := raw["access_token"].(string)
+	accessToken := str("access_token")
 	if accessToken == "" {
 		return nil, fmt.Errorf("token response missing access_token")
 	}
@@ -382,34 +412,31 @@ func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 		return nil, fmt.Errorf("token response access_token contains a control character")
 	}
 
-	tokenType, _ := raw["token_type"].(string)
+	tokenType := str("token_type")
 	if tokenType == "" {
-		tokenType = "Bearer"
+		tokenType = TokenTypeBearer
 	}
 
 	result := &TokenResponse{
-		AccessToken: accessToken,
-		TokenType:   tokenType,
+		AccessToken:     accessToken,
+		TokenType:       tokenType,
+		RefreshToken:    str("refresh_token"),
+		IDToken:         str("id_token"),
+		IssuedTokenType: str("issued_token_type"),
+		UserID:          str("user_id"),
+		Username:        str("username"),
 	}
 
-	if v, ok := raw["expires_in"].(float64); ok {
-		expiresIn := clampExpiresIn(v)
-		result.ExpiresIn = &expiresIn
+	var expiresIn *float64
+	if json.Unmarshal(raw["expires_in"], &expiresIn) == nil && expiresIn != nil {
+		v := clampExpiresIn(*expiresIn)
+		result.ExpiresIn = &v
 	}
-	if v, ok := raw["refresh_token"].(string); ok {
-		result.RefreshToken = v
+	if scope := str("scope"); scope != "" {
+		result.Scope = strings.Fields(scope)
 	}
-	if v, ok := raw["id_token"].(string); ok {
-		result.IDToken = v
-	}
-	if v, ok := raw["issued_token_type"].(string); ok {
-		result.IssuedTokenType = v
-	}
-	if v, ok := raw["scope"].(string); ok {
-		result.Scope = strings.Fields(v)
-	}
-	if v, ok := raw["user_id"].(string); ok {
-		result.UserID = string(v)
+	if method, ok := raw["method"]; ok && string(method) != "null" {
+		result.Method = method
 	}
 
 	return result, nil

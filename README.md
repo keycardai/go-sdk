@@ -147,16 +147,35 @@ handler := mcp.RequireBearerAuth(
 )(authProvider.Grant([]string{"https://api.github.com"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
     ac := mcp.AccessContextFromRequest(r)
 
-    token, err := ac.Access("https://api.github.com")
+    // The client sends the token granted for https://api.github.com.
+    req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "https://api.github.com/user", nil)
+    if err != nil {
+        http.Error(w, err.Error(), http.StatusInternalServerError)
+        return
+    }
+    resp, err := ac.HTTPClient().Do(req)
     if err != nil {
         http.Error(w, err.Error(), http.StatusBadGateway)
         return
     }
-
-    // Use token.AccessToken to call the GitHub API
-    fmt.Fprintf(w, "GitHub token: %s", token.AccessToken)
+    defer resp.Body.Close()
+    // ...
 })))
 ```
+
+The zone returns a `Bearer`, `Basic`, `Keycard-API-Key` or `Keycard-Password`
+token, depending on the resource. `ac.HTTPClient()` returns an `http.Client`
+that finds the granted resource each request URL falls under, and sends that
+resource's token where its token type and method say: in an `Authorization`
+header, another header, a query parameter or a cookie. A request that is not
+under a granted resource goes out without a credential. The client returns an error,
+and does not send the request, when the exchange for the resource failed or
+the token type is unknown. It refuses a redirect to another origin from a
+request that has a credential.
+
+To send through your own `http.RoundTripper`, use `ac.Transport(base)`.
+`oauth.NewTokenPresentation` returns the headers, query parameters and cookies
+for one token without sending anything.
 
 ### Standalone token exchange (without middleware)
 
@@ -172,8 +191,15 @@ if ac.HasErrors() {
     log.Printf("Exchange failed: %v", ac.GetError())
 }
 
-token, _ := ac.Access("https://api.github.com")
-// Use token.AccessToken
+req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
+if err != nil {
+    return err
+}
+resp, err := ac.HTTPClient().Do(req)
+if err != nil {
+    return err
+}
+defer resp.Body.Close()
 ```
 
 ### Using WebIdentity (private_key_jwt)

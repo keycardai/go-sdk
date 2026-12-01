@@ -76,17 +76,13 @@ func main() {
 			return
 		}
 
-		token, err := ac.Access("https://api.github.com")
+		// The client sends the token granted for https://api.github.com.
+		githubReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "https://api.github.com/user", nil)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-
-		// Use the exchanged token to call GitHub API
-		githubReq, _ := http.NewRequestWithContext(r.Context(), "GET", "https://api.github.com/user", nil)
-		githubReq.Header.Set("Authorization", fmt.Sprintf("Bearer %s", token.AccessToken))
-
-		resp, err := http.DefaultClient.Do(githubReq)
+		resp, err := ac.HTTPClient().Do(githubReq)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("GitHub API error: %v", err), http.StatusBadGateway)
 			return

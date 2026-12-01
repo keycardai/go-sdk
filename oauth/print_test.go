@@ -144,13 +144,13 @@ func TestPrintLeavesOutSecrets(t *testing.T) {
 		{
 			name:    "TokenResponse",
 			value:   token,
-			want:    "{TokenType:Bearer ExpiresIn:3600 Scope:[openid] IssuedTokenType:urn:ietf:params:oauth:token-type:access_token UserID:}",
+			want:    "{TokenType:Bearer ExpiresIn:3600 Scope:[openid] IssuedTokenType:urn:ietf:params:oauth:token-type:access_token Method:}",
 			secrets: []string{"access-token", "refresh-token", "id-token"},
 		},
 		{
 			name:    "TokenResponse with no expires_in",
 			value:   &TokenResponse{AccessToken: "access-token", TokenType: "Bearer"},
-			want:    "{TokenType:Bearer ExpiresIn:<nil> Scope:[] IssuedTokenType: UserID:}",
+			want:    "{TokenType:Bearer ExpiresIn:<nil> Scope:[] IssuedTokenType: Method:}",
 			secrets: []string{"access-token"},
 		},
 		{
@@ -407,7 +407,8 @@ func TestPrintedFormsListEveryField(t *testing.T) {
 		entry(RevokeTokenRequest{}, "Token", "ClientSecret"),
 		entry(&TokenExchangeClient{}),
 		entry(TokenExchangeRequest{}, "SubjectToken", "ActorToken", "ClientAssertion"),
-		entry(TokenResponse{}, "AccessToken", "RefreshToken", "IDToken"),
+		entry(TokenPresentation{}),
+		entry(TokenResponse{}, "AccessToken", "RefreshToken", "IDToken", "UserID", "Username"),
 		entry(&WebIdentityCredential{}),
 		entry(&WorkloadIdentityCredential{}),
 	})

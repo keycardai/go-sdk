@@ -1,0 +1,304 @@
+package oauth
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// maxRedirects is how many redirects HTTPClient follows for one request.
+const maxRedirects = 10
+
+// HTTPClient returns a client that sends each granted token to the resource it
+// was granted for. Its Transport is ac.Transport(http.DefaultTransport, opts...);
+// see Transport for how it picks and places the token. To send through another
+// base RoundTripper, set the client's Transport to ac.Transport(base, opts...).
+//
+// The client follows up to 10 redirects, and returns a *CredentialPlacementError
+// with reason too_many_redirects on the 11th. Before it follows a redirect from
+// a request that has the credential, it calls the allow-redirect function
+// (default DefaultAllowRedirect). If that returns false, the client returns a
+// *CredentialPlacementError with reason redirect_refused, and does not send the
+// hop. The error names the hop's scheme, host and port, and not its path or
+// query.
+//
+// To stop at the first redirect, set CheckRedirect to return
+// http.ErrUseLastResponse. Transport still removes placed query parameters
+// from the Location header.
+func (ac *AccessContext) HTTPClient(opts ...PlacementOption) *http.Client {
+	t := ac.newTransport(http.DefaultTransport, opts)
+	return &http.Client{Transport: t, CheckRedirect: t.checkRedirect}
+}
+
+// Transport returns an http.RoundTripper that sends each granted token to the
+// resource it was granted for, through base. A nil base means
+// http.DefaultTransport.
+//
+// For each request, Transport finds the resource the URL falls under. The
+// resource must be an http or https URL with the request's scheme, host and
+// port. A port equal to the scheme's default matches an absent port. The
+// request path must equal the resource path, or start with it followed by "/".
+// One trailing "/" is dropped from the resource path first, and both paths are
+// compared after percent-encoding normalization (RFC 3986 section 6.2.2). Of
+// the resources with a token or a recorded error, the one with the longest
+// path wins. A request that is not under any resource goes out unchanged.
+//
+// For a request under a resource, Transport calls Access when it sends, so it
+// uses a token set after Transport was created. It places the token with
+// NewTokenPresentation and sets the fields on a copy of the request:
+//
+//   - It first removes every Authorization header.
+//   - A header replaces every header of that name, ignoring case.
+//   - A query parameter replaces every parameter with that form-decoded name
+//     and goes at the end.
+//   - A cookie replaces every cookie of that name and goes at the end of one
+//     Cookie header.
+//
+// Transport does not send the request, and returns:
+//
+//   - the *ResourceAccessError of a global error, for every request;
+//   - a *CredentialPlacementError with reason invalid_path for a path with a
+//     "." or ".." segment after one percent-decoding;
+//   - a *CredentialPlacementError with reason ambiguous_resource when two
+//     resources tie for the longest path;
+//   - the *ResourceAccessError from Access for the resource;
+//   - a *CredentialPlacementError with reason invalid_origin for an http
+//     resource whose host is not loopback;
+//   - the *CredentialPlacementError from NewTokenPresentation.
+//
+// A redirect hop gets the credential only when it falls under the same
+// resource as the first request, and every earlier hop had the credential.
+// Transport removes every header, query parameter and cookie with the name of
+// a placed field from any other hop of that request. It removes placed query
+// parameters from the Location header of each response to a request with the
+// credential, and from the URL of a *url.Error the base returns. The returned
+// response's Request is the request Transport was given, without the
+// credential.
+//
+// Transport does not call the allow-redirect function or limit redirects.
+// HTTPClient's CheckRedirect does that.
+func (ac *AccessContext) Transport(base http.RoundTripper, opts ...PlacementOption) http.RoundTripper {
+	return ac.newTransport(base, opts)
+}
+
+func (ac *AccessContext) newTransport(base http.RoundTripper, opts []PlacementOption) *accessTransport {
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return &accessTransport{ac: ac, cfg: newPlacementConfig(opts), base: base}
+}
+
+type accessTransport struct {
+	ac   *AccessContext
+	cfg  placementConfig
+	base http.RoundTripper
+}
+
+func (t *accessTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	out, presentation, credentialed, err := t.prepare(req)
+	if err != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, err
+	}
+	resp, err := t.base.RoundTrip(out)
+	if err != nil {
+		return nil, presentation.scrub(err)
+	}
+	if credentialed {
+		presentation.scrubLocation(resp.Header)
+	}
+	resp.Request = req
+	return resp, nil
+}
+
+// prepare returns the request to send for req and the presentation of its
+// resource's token. credentialed is true when the request has the credential.
+func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p TokenPresentation, credentialed bool, err error) {
+	if err := t.ac.globalAccessError(); err != nil {
+		return nil, p, false, err
+	}
+	if hasDotSegment(req.URL) {
+		return nil, p, false, &CredentialPlacementError{Reason: PlacementInvalidPath, Message: `request path has a "." or ".." segment`}
+	}
+	resource, credentialed, err := t.route(requestChain(req))
+	if err != nil {
+		return nil, p, false, err
+	}
+	if resource == "" {
+		return req, p, false, nil
+	}
+	token, err := t.ac.Access(resource)
+	if err != nil {
+		return nil, p, false, err
+	}
+	if credentialed {
+		if u, err := url.Parse(resource); err != nil || !validOrigin(u) {
+			return nil, p, false, &CredentialPlacementError{
+				Reason:    PlacementInvalidOrigin,
+				TokenType: tokenTypeOf(token),
+				Message:   "resource is an http URL whose host is not loopback",
+			}
+		}
+	}
+	p, err = presentToken(token, t.cfg)
+	if err != nil {
+		return nil, p, false, err
+	}
+	out = req.Clone(req.Context())
+	if credentialed {
+		p.apply(out)
+	} else {
+		p.remove(out)
+	}
+	return out, p, credentialed, nil
+}
+
+func (t *accessTransport) checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) > maxRedirects {
+		return &CredentialPlacementError{Reason: PlacementTooManyRedirects, Message: "stopped after " + strconv.Itoa(maxRedirects) + " redirects"}
+	}
+	chain := make([]*url.URL, len(via))
+	for i, r := range via {
+		chain[i] = r.URL
+	}
+	resource, credentialed, err := t.route(chain)
+	if err != nil || !credentialed {
+		return err
+	}
+	if t.cfg.allowRedirect(via[len(via)-1].URL, req.URL) {
+		return nil
+	}
+	token, _ := t.ac.Access(resource)
+	return &CredentialPlacementError{
+		Reason:    PlacementRedirectRefused,
+		TokenType: tokenTypeOf(token),
+		Message:   "redirect to " + req.URL.Scheme + "://" + req.URL.Host + " is not allowed",
+	}
+}
+
+// tokenTypeOf returns the token type an error names for token, or "" for a
+// nil token.
+func tokenTypeOf(token *TokenResponse) string {
+	if token == nil {
+		return ""
+	}
+	return tokenTypeName(token.TokenType)
+}
+
+// route returns the resource the first URL of chain falls under, or "" when
+// it falls under none. credentialed is true when every URL in chain falls
+// under that resource.
+func (t *accessTransport) route(chain []*url.URL) (resource string, credentialed bool, err error) {
+	resource, err = t.ac.resourceFor(chain[0])
+	if err != nil || resource == "" {
+		return "", false, err
+	}
+	for _, u := range chain[1:] {
+		r, err := t.ac.resourceFor(u)
+		if err != nil {
+			return "", false, err
+		}
+		if r != resource {
+			return resource, false, nil
+		}
+	}
+	return resource, true, nil
+}
+
+// requestChain returns the URLs of the redirect chain that ends at req, in
+// the order they were sent. net/http sets a hop's req.Response to the response
+// that redirected to it.
+func requestChain(req *http.Request) []*url.URL {
+	urls := []*url.URL{req.URL}
+	for r := req; r.Response != nil && r.Response.Request != nil; {
+		r = r.Response.Request
+		urls = append(urls, r.URL)
+	}
+	for i, j := 0, len(urls)-1; i < j; i, j = i+1, j-1 {
+		urls[i], urls[j] = urls[j], urls[i]
+	}
+	return urls
+}
+
+// resourceFor returns the resource u falls under, or "" when it falls under
+// none.
+func (ac *AccessContext) resourceFor(u *url.URL) (string, error) {
+	origin := originOf(u)
+	path := normalizePath(u.EscapedPath())
+	best, bestLen, tied := "", -1, false
+	consider := func(resource string) {
+		r, err := url.Parse(resource)
+		if err != nil || (r.Scheme != "http" && r.Scheme != "https") || r.Host == "" || originOf(r) != origin {
+			return
+		}
+		prefix := strings.TrimSuffix(normalizePath(r.EscapedPath()), "/")
+		if path != prefix && !strings.HasPrefix(path, prefix+"/") {
+			return
+		}
+		switch {
+		case len(prefix) > bestLen:
+			best, bestLen, tied = resource, len(prefix), false
+		case len(prefix) == bestLen && resource != best:
+			tied = true
+		}
+	}
+	for resource := range ac.tokens {
+		consider(resource)
+	}
+	for resource := range ac.resourceErrors {
+		consider(resource)
+	}
+	if tied {
+		return "", &CredentialPlacementError{
+			Reason:  PlacementAmbiguousResource,
+			Message: "more than one resource has the longest path match for the request",
+		}
+	}
+	return best, nil
+}
+
+// normalizePath upper-cases the hex digits of each percent-escape in p, and
+// decodes escapes of unreserved characters (RFC 3986 sections 6.2.2.1 and
+// 6.2.2.2). Other escapes, such as %2F, stay encoded.
+func normalizePath(p string) string {
+	if !strings.Contains(p, "%") {
+		return p
+	}
+	var b strings.Builder
+	for i := 0; i < len(p); i++ {
+		if p[i] == '%' && i+2 < len(p) {
+			if c, err := strconv.ParseUint(p[i+1:i+3], 16, 8); err == nil {
+				if isUnreserved(byte(c)) {
+					b.WriteByte(byte(c))
+				} else {
+					b.WriteByte('%')
+					b.WriteString(strings.ToUpper(p[i+1 : i+3]))
+				}
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(p[i])
+	}
+	return b.String()
+}
+
+func isUnreserved(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' ||
+		c == '-' || c == '.' || c == '_' || c == '~'
+}
+
+// hasDotSegment reports whether u's path, percent-decoded once, has a "." or
+// ".." segment. Servers handle dot segments in different ways, so the
+// transport cannot tell which resource such a request goes to.
+func hasDotSegment(u *url.URL) bool {
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg == "." || seg == ".." {
+			return true
+		}
+	}
+	return false
+}

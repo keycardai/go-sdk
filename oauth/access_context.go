@@ -135,8 +135,8 @@ func (ac *AccessContext) Merge(other *AccessContext) {
 // Access returns the token for the given resource, or a *ResourceAccessError if the
 // resource has an error or no token.
 func (ac *AccessContext) Access(resource string) (*TokenResponse, error) {
-	if ac.globalError != nil {
-		return nil, &ResourceAccessError{Message: ac.globalError.Message}
+	if err := ac.globalAccessError(); err != nil {
+		return nil, err
 	}
 	if _, hasErr := ac.resourceErrors[resource]; hasErr {
 		return nil, &ResourceAccessError{Message: ac.resourceErrors[resource].Message}
@@ -146,6 +146,15 @@ func (ac *AccessContext) Access(resource string) (*TokenResponse, error) {
 		return nil, &ResourceAccessError{Message: fmt.Sprintf("no token for resource %q", resource)}
 	}
 	return token, nil
+}
+
+// globalAccessError returns the *ResourceAccessError for a global error, or
+// nil when none is set.
+func (ac *AccessContext) globalAccessError() error {
+	if ac.globalError == nil {
+		return nil
+	}
+	return &ResourceAccessError{Message: ac.globalError.Message}
 }
 
 // Status returns the overall status of the context.
