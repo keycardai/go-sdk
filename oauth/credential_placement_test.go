@@ -41,7 +41,7 @@ func TestNewTokenPresentation(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		token *TokenResponse
-		opts  []PlacementOption
+		opts  []PresentationOption
 		want  TokenPresentation
 	}{
 		// Spec row 1.
@@ -96,7 +96,7 @@ func TestNewTokenPresentation(t *testing.T) {
 		{name: "Mcp-Session-Id header", token: apiKeyToken("k", `{"in":"header","name":"Mcp-Session-Id"}`),
 			want: headers("Mcp-Session-Id", "k")},
 		// Spec row 16.
-		{name: "allow-header permits Host", token: apiKeyToken("k", `{"in":"header","name":"Host"}`), opts: []PlacementOption{WithPlacementAllowHeader(allowAll)},
+		{name: "allow-header permits Host", token: apiKeyToken("k", `{"in":"header","name":"Host"}`), opts: []PresentationOption{WithPlacementAllowHeader(allowAll)},
 			want: headers("Host", "k")},
 		// Spec row 17.
 		{name: "cookie key with every cookie-octet", token: apiKeyToken(cookieKey, `{"in":"cookie","name":"k"}`),
@@ -127,7 +127,7 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 	passwordMethod := `{"username":{"in":"header","name":"X-User"},"password":{"in":"header","name":"X-Secret"}}`
 	type refusal struct {
 		token *TokenResponse
-		opts  []PlacementOption
+		opts  []PresentationOption
 	}
 	for _, tc := range []struct {
 		name  string
@@ -183,9 +183,9 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 			{token: apiKeyToken(secret, `{"in":"header","name":"Expect"}`)},
 		}},
 		// Spec row 30.
-		{name: "header a custom allow-header refuses", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X-Internal-User"}`), opts: []PlacementOption{refuseInternal}}}},
+		{name: "header a custom allow-header refuses", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X-Internal-User"}`), opts: []PresentationOption{refuseInternal}}}},
 		// Spec row 31.
-		{name: "invalid header name with allow-all", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X API"}`), opts: []PlacementOption{WithPlacementAllowHeader(allowAll)}}}},
+		{name: "invalid header name with allow-all", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X API"}`), opts: []PresentationOption{WithPlacementAllowHeader(allowAll)}}}},
 		// Spec row 32.
 		{name: "password username in a refused header", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret,
 			`{"username":{"in":"header","name":"Host"},"password":{"in":"header","name":"X-Secret"}}`)}}},

@@ -77,13 +77,13 @@ func (tc clientCase) send(t *testing.T) ([]sentRequest, error) {
 		tokens = map[string]*TokenResponse{testResource: keyToken("k")}
 	}
 	ac := NewAccessContextWithTokens(tokens)
-	var opts []PlacementOption
+	var opts []HTTPClientOption
 	if tc.allowRedirect != nil {
 		opts = append(opts, WithPlacementAllowRedirect(tc.allowRedirect))
 	}
 	resource := &fakeResource{redirects: tc.redirects, fail: tc.fail}
 	client := ac.HTTPClient(opts...)
-	client.Transport = ac.Transport(resource, opts...)
+	client.Transport = ac.Transport(resource)
 	if tc.setup != nil {
 		tc.setup(ac)
 	}
@@ -746,5 +746,43 @@ func TestAccessContextTransport_LocationScrubbedAfterCredentialDropped(t *testin
 	}
 	if want := []string{"https://api.example/a/1?api_key=k", "https://api.example/public"}; !reflect.DeepEqual(sent, want) {
 		t.Errorf("sent: got %q, want %q", sent, want)
+	}
+}
+
+// A PlacementOption sets the header rule for HTTPClient and for Transport. The
+// rule refuses the request before it is sent, so HTTPClient's default
+// transport does not reach the network.
+func TestAccessContext_AllowHeaderOption(t *testing.T) {
+	refuseAll := WithPlacementAllowHeader(func(string) bool { return false })
+	for _, tc := range []struct {
+		name   string
+		client func(ac *AccessContext, resource *fakeResource) *http.Client
+	}{
+		{"HTTPClient", func(ac *AccessContext, _ *fakeResource) *http.Client { return ac.HTTPClient(refuseAll) }},
+		{"Transport", func(ac *AccessContext, resource *fakeResource) *http.Client {
+			return &http.Client{Transport: ac.Transport(resource, refuseAll)}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: keyToken("k")})
+			resource := &fakeResource{}
+			_, err := tc.client(ac, resource).Get(testResource + "/x")
+			var pe *CredentialPlacementError
+			if !errors.As(err, &pe) || pe.Reason != PlacementInvalidMethod {
+				t.Fatalf("Get: got %v, want a %s refusal", err, PlacementInvalidMethod)
+			}
+			if len(resource.sent) != 0 {
+				t.Errorf("sent: got %v, want none", resource.sent)
+			}
+		})
+	}
+}
+
+// WithPlacementAllowRedirect configures HTTPClient only. It is not a
+// PresentationOption, so NewTokenPresentation and Transport do not accept it.
+func TestWithPlacementAllowRedirect_IsNotAPresentationOption(t *testing.T) {
+	var opt any = WithPlacementAllowRedirect(DefaultAllowRedirect)
+	if _, ok := opt.(PresentationOption); ok {
+		t.Error("WithPlacementAllowRedirect returned a PresentationOption")
 	}
 }

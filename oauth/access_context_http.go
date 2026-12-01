@@ -12,9 +12,10 @@ import (
 const maxRedirects = 10
 
 // HTTPClient returns a client that sends each granted token to the resource it
-// was granted for. Its Transport is ac.Transport(http.DefaultTransport, opts...);
-// see Transport for how it picks and places the token. To send through another
-// base RoundTripper, set the client's Transport to ac.Transport(base, opts...).
+// was granted for. Its Transport is the one Transport returns for
+// http.DefaultTransport; see Transport for how it picks and places the token.
+// To send through another base RoundTripper, set the client's Transport to
+// ac.Transport(base, ...), and pass Transport the same PlacementOptions.
 //
 // The client follows up to 10 redirects, and returns a *CredentialPlacementError
 // with reason too_many_redirects on the 11th. Before it follows a redirect from
@@ -27,9 +28,15 @@ const maxRedirects = 10
 // To stop at the first redirect, set CheckRedirect to return
 // http.ErrUseLastResponse. Transport still removes placed query parameters
 // from the Location header.
-func (ac *AccessContext) HTTPClient(opts ...PlacementOption) *http.Client {
-	t := ac.newTransport(http.DefaultTransport, opts)
-	return &http.Client{Transport: t, CheckRedirect: t.checkRedirect}
+func (ac *AccessContext) HTTPClient(opts ...HTTPClientOption) *http.Client {
+	cfg := newHTTPClientConfig(opts)
+	t := ac.newTransport(http.DefaultTransport, cfg.presentation)
+	return &http.Client{
+		Transport: t,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return t.checkRedirect(cfg.allowRedirect, req, via)
+		},
+	}
 }
 
 // Transport returns an http.RoundTripper that sends each granted token to the
@@ -80,20 +87,20 @@ func (ac *AccessContext) HTTPClient(opts ...PlacementOption) *http.Client {
 //
 // Transport does not call the allow-redirect function or limit redirects.
 // HTTPClient's CheckRedirect does that.
-func (ac *AccessContext) Transport(base http.RoundTripper, opts ...PlacementOption) http.RoundTripper {
-	return ac.newTransport(base, opts)
+func (ac *AccessContext) Transport(base http.RoundTripper, opts ...PresentationOption) http.RoundTripper {
+	return ac.newTransport(base, newPresentationConfig(opts))
 }
 
-func (ac *AccessContext) newTransport(base http.RoundTripper, opts []PlacementOption) *accessTransport {
+func (ac *AccessContext) newTransport(base http.RoundTripper, cfg presentationConfig) *accessTransport {
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	return &accessTransport{ac: ac, cfg: newPlacementConfig(opts), base: base}
+	return &accessTransport{ac: ac, cfg: cfg, base: base}
 }
 
 type accessTransport struct {
 	ac   *AccessContext
-	cfg  placementConfig
+	cfg  presentationConfig
 	base http.RoundTripper
 }
 
@@ -156,7 +163,9 @@ func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p Token
 	return out, p, nil
 }
 
-func (t *accessTransport) checkRedirect(req *http.Request, via []*http.Request) error {
+// checkRedirect is HTTPClient's CheckRedirect. allow is the allow-redirect
+// function.
+func (t *accessTransport) checkRedirect(allow func(from, to *url.URL) bool, req *http.Request, via []*http.Request) error {
 	if len(via) > maxRedirects {
 		return &CredentialPlacementError{Reason: PlacementTooManyRedirects, Message: "stopped after " + strconv.Itoa(maxRedirects) + " redirects"}
 	}
@@ -168,7 +177,7 @@ func (t *accessTransport) checkRedirect(req *http.Request, via []*http.Request) 
 	if err != nil || !credentialed {
 		return err
 	}
-	if t.cfg.allowRedirect(via[len(via)-1].URL, req.URL) {
+	if allow(via[len(via)-1].URL, req.URL) {
 		return nil
 	}
 	token, err := t.ac.Access(resource)

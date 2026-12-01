@@ -107,14 +107,61 @@ func (*CredentialPlacementError) keycardError() {}
 // configuration, the resource or the redirect changes.
 func (*CredentialPlacementError) Retryable() bool { return false }
 
-// PlacementOption configures NewTokenPresentation, AccessContext.HTTPClient
-// and AccessContext.Transport.
-type PlacementOption func(*placementConfig)
+// PresentationOption configures how a credential is placed on a request. It
+// applies to NewTokenPresentation and AccessContext.Transport.
+type PresentationOption interface {
+	applyPresentation(*presentationConfig)
+}
 
-type placementConfig struct {
-	allowHeader   func(name string) bool
+// HTTPClientOption configures AccessContext.HTTPClient: how it places a
+// credential and which redirects it follows.
+type HTTPClientOption interface {
+	applyHTTPClient(*httpClientConfig)
+}
+
+// PlacementOption is an option that is both a PresentationOption and an
+// HTTPClientOption.
+type PlacementOption interface {
+	PresentationOption
+	HTTPClientOption
+}
+
+type presentationConfig struct {
+	allowHeader func(name string) bool
+}
+
+func newPresentationConfig(opts []PresentationOption) presentationConfig {
+	cfg := presentationConfig{allowHeader: DefaultAllowHeader}
+	for _, opt := range opts {
+		opt.applyPresentation(&cfg)
+	}
+	return cfg
+}
+
+type httpClientConfig struct {
+	presentation  presentationConfig
 	allowRedirect func(from, to *url.URL) bool
 }
+
+func newHTTPClientConfig(opts []HTTPClientOption) httpClientConfig {
+	cfg := httpClientConfig{
+		presentation:  presentationConfig{allowHeader: DefaultAllowHeader},
+		allowRedirect: DefaultAllowRedirect,
+	}
+	for _, opt := range opts {
+		opt.applyHTTPClient(&cfg)
+	}
+	return cfg
+}
+
+type allowHeaderOption func(name string) bool
+
+func (o allowHeaderOption) applyPresentation(cfg *presentationConfig) { cfg.allowHeader = o }
+func (o allowHeaderOption) applyHTTPClient(cfg *httpClientConfig)     { cfg.presentation.allowHeader = o }
+
+type allowRedirectOption func(from, to *url.URL) bool
+
+func (o allowRedirectOption) applyHTTPClient(cfg *httpClientConfig) { cfg.allowRedirect = o }
 
 // WithPlacementAllowHeader sets the function that decides whether a method may
 // put a value in the header name. It is called only for names that are RFC
@@ -122,17 +169,16 @@ type placementConfig struct {
 // DefaultAllowHeader. Call DefaultAllowHeader from allow to refuse more names
 // and still refuse the default ones.
 func WithPlacementAllowHeader(allow func(name string) bool) PlacementOption {
-	return func(cfg *placementConfig) { cfg.allowHeader = allow }
+	return allowHeaderOption(allow)
 }
 
 // WithPlacementAllowRedirect sets the function AccessContext.HTTPClient calls
 // before it follows a redirect from a request with the credential. from is
 // the URL that answered with the redirect, as the caller sent it, without the
 // placed query parameters. to is the redirect hop. Default:
-// DefaultAllowRedirect. NewTokenPresentation and AccessContext.Transport
-// ignore this option.
-func WithPlacementAllowRedirect(allow func(from, to *url.URL) bool) PlacementOption {
-	return func(cfg *placementConfig) { cfg.allowRedirect = allow }
+// DefaultAllowRedirect.
+func WithPlacementAllowRedirect(allow func(from, to *url.URL) bool) HTTPClientOption {
+	return allowRedirectOption(allow)
 }
 
 // refusedHeaders are the header names, in lower case, DefaultAllowHeader
@@ -192,19 +238,11 @@ func DefaultAllowRedirect(from, to *url.URL) bool {
 // send these fields yourself, check every redirect hop with
 // DefaultAllowRedirect or a stricter function, and do not send the credential
 // to a hop that fails.
-func NewTokenPresentation(token *TokenResponse, opts ...PlacementOption) (TokenPresentation, error) {
-	return presentToken(token, newPlacementConfig(opts))
+func NewTokenPresentation(token *TokenResponse, opts ...PresentationOption) (TokenPresentation, error) {
+	return presentToken(token, newPresentationConfig(opts))
 }
 
-func newPlacementConfig(opts []PlacementOption) placementConfig {
-	cfg := placementConfig{allowHeader: DefaultAllowHeader, allowRedirect: DefaultAllowRedirect}
-	for _, opt := range opts {
-		opt(&cfg)
-	}
-	return cfg
-}
-
-func presentToken(token *TokenResponse, cfg placementConfig) (TokenPresentation, error) {
+func presentToken(token *TokenResponse, cfg presentationConfig) (TokenPresentation, error) {
 	if token == nil {
 		return TokenPresentation{}, &CredentialPlacementError{Reason: PlacementInvalidCredential, Message: "token response is nil"}
 	}
@@ -404,7 +442,7 @@ func dropCookie(lines []string, name string) []string {
 // placer checks one token response and builds its presentation.
 type placer struct {
 	token     *TokenResponse
-	cfg       placementConfig
+	cfg       presentationConfig
 	tokenType string
 	out       TokenPresentation
 }
