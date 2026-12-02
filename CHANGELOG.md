@@ -1,3 +1,6 @@
+## v0.47.0 (2026-12-02)
+- feat(oauth): send Keycard-API-Key and Keycard-Password credentials (#73)
+
 ## v0.46.0 (2026-12-02)
 - ci: add Dependabot version updates for Go modules and actions (SDK-182) (#105)
 - ci(spiffe): tag a pending SPIFFE release when the root has nothing to bump (#104)
