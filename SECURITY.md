@@ -75,7 +75,7 @@ This module and the spiffe module are pre-1.0. Under Go's compatibility conventi
 
 Security fixes land on the latest tagged release of each module. We do not backport to earlier v0 minors. If you are pinned to an older version and cannot move, say so in your report and we will discuss options with you.
 
-The supported Go versions are those declared in go.mod on the latest tagged release: currently Go 1.23 or later for github.com/keycardai/go-sdk and Go 1.25 or later for the spiffe module.
+Check the `go.mod` file for the minimum Go version of a tagged release. The root and SPIFFE modules on this branch require Go 1.26 or newer.
 
 ## Coordinated disclosure
 

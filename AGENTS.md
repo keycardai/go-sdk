@@ -4,7 +4,7 @@ Context for coding agents working in keycardai/go-sdk. CLAUDE.md points here.
 
 ## What this repo is
 
-The root Go module is `github.com/keycardai/go-sdk` (Go 1.23.0). `doc.go` marks it preview: APIs may change between minors until 1.0.
+The root Go module is `github.com/keycardai/go-sdk` (Go 1.26.0). `doc.go` marks it preview: APIs may change between minors until 1.0.
 
 Packages (dependency direction in parentheses):
 
@@ -12,12 +12,12 @@ Packages (dependency direction in parentheses):
 - `mcp`: MCP server/client auth: `RequireBearerAuth` (`net/http` middleware), `AuthMetadataHandler`, `AuthProvider`/`AccessContext`, `Grant` (depends on oauth). Re-exports moved credential types as deprecated aliases.
 - `a2a`: agent-to-agent delegation client: card discovery, token exchange, JSON-RPC invoke (depends on oauth).
 - `policy`: Cedar policy bundle encode/decode, digest, evaluation (depends on cedar-go and jcs, no sibling).
-- `spiffe`: SPIFFE JWT-SVID workload identity source (depends on oauth). The optional `github.com/keycardai/go-sdk/spiffe` module (Go 1.25.0) keeps go-spiffe and gRPC out of the root module. Its `replace github.com/keycardai/go-sdk => ..` directive tests against the root checkout; downstream consumers use the declared root requirement.
+- `spiffe`: SPIFFE JWT-SVID workload identity source (depends on oauth). The optional `github.com/keycardai/go-sdk/spiffe` module (Go 1.26.0) keeps go-spiffe and gRPC out of the root module. Its `replace github.com/keycardai/go-sdk => ..` directive tests against the root checkout; downstream consumers use the declared root requirement.
 - `examples/*`: runnable examples. Most are in the root module; `examples/mcp-server-official` and `examples/mcp-server-mark3labs` are separate modules with `replace github.com/keycardai/go-sdk => ../..`.
 
 ## Build, test, lint
 
-For the root module, CI runs these commands (`.github/workflows/ci.yml`) on Go 1.23, 1.25 and 1.27:
+CI tests the root, SPIFFE and standalone example modules on Go 1.26 and 1.27 (`.github/workflows/ci.yml`). For the root module:
 
 ```sh
 go vet ./...
@@ -25,7 +25,7 @@ go test -race -count=1 ./...
 go build ./examples/...
 ```
 
-The SPIFFE module runs separately (CI job `test-spiffe`, Go from `spiffe/go.mod`):
+The SPIFFE module runs separately (CI job `test-spiffe`):
 
 ```sh
 cd spiffe
@@ -33,7 +33,7 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-The two MCP framework example modules run separately (CI job `test-examples`, Go from each example's go.mod):
+The two MCP framework example modules run separately (CI job `test-examples`):
 
 ```sh
 cd examples/mcp-server-official   # and examples/mcp-server-mark3labs

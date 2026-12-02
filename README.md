@@ -6,6 +6,8 @@ Go SDK for [Keycard](https://keycard.cloud): OAuth 2.0 and MCP authentication.
 
 ## Installation
 
+Go 1.26 or newer is required. CI tests on Go 1.26 and 1.27.
+
 ```bash
 go get github.com/keycardai/go-sdk
 ```

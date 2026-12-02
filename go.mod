@@ -1,6 +1,6 @@
 module github.com/keycardai/go-sdk
 
-go 1.23.0
+go 1.26.0
 
 require (
 	github.com/cedar-policy/cedar-go v1.5.2
