@@ -114,7 +114,8 @@ type PresentationOption interface {
 }
 
 // HTTPClientOption configures AccessContext.HTTPClient: how it places a
-// credential and which redirects it follows.
+// credential, which redirects it follows, and the base RoundTripper it sends
+// through.
 type HTTPClientOption interface {
 	applyHTTPClient(*httpClientConfig)
 }
@@ -141,6 +142,7 @@ func newPresentationConfig(opts []PresentationOption) presentationConfig {
 type httpClientConfig struct {
 	presentation  presentationConfig
 	allowRedirect func(from, to *url.URL) bool
+	base          http.RoundTripper
 }
 
 func newHTTPClientConfig(opts []HTTPClientOption) httpClientConfig {
@@ -163,6 +165,10 @@ type allowRedirectOption func(from, to *url.URL) bool
 
 func (o allowRedirectOption) applyHTTPClient(cfg *httpClientConfig) { cfg.allowRedirect = o }
 
+type baseTransportOption struct{ base http.RoundTripper }
+
+func (o baseTransportOption) applyHTTPClient(cfg *httpClientConfig) { cfg.base = o.base }
+
 // WithPlacementAllowHeader sets the function that decides whether a method may
 // put a value in the header name. It is called only for names that are RFC
 // 9110 tokens. Any other name is refused whatever allow returns. Default:
@@ -179,6 +185,13 @@ func WithPlacementAllowHeader(allow func(name string) bool) PlacementOption {
 // DefaultAllowRedirect.
 func WithPlacementAllowRedirect(allow func(from, to *url.URL) bool) HTTPClientOption {
 	return allowRedirectOption(allow)
+}
+
+// WithBaseTransport sets the RoundTripper AccessContext.HTTPClient sends
+// requests through after it places the credential. A nil base, the default,
+// means http.DefaultTransport.
+func WithBaseTransport(base http.RoundTripper) HTTPClientOption {
+	return baseTransportOption{base}
 }
 
 // refusedHeaders are the header names, in lower case, DefaultAllowHeader

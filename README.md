@@ -173,7 +173,8 @@ and does not send the request, when the exchange for the resource failed or
 the token type is unknown. It refuses a redirect to another origin from a
 request that has a credential.
 
-To send through your own `http.RoundTripper`, use `ac.Transport(base)`.
+To send through your own `http.RoundTripper`, pass
+`oauth.WithBaseTransport(base)` to `ac.HTTPClient`.
 `oauth.NewTokenPresentation` returns the headers, query parameters and cookies
 for one token without sending anything.
 

@@ -12,10 +12,9 @@ import (
 const maxRedirects = 10
 
 // HTTPClient returns a client that sends each granted token to the resource it
-// was granted for. Its Transport is the one Transport returns for
-// http.DefaultTransport; see Transport for how it picks and places the token.
-// To send through another base RoundTripper, set the client's Transport to
-// ac.Transport(base, ...), and pass Transport the same PlacementOptions.
+// was granted for. Its Transport is the one Transport returns; see Transport
+// for how it picks and places the token. To send through another base
+// RoundTripper, pass WithBaseTransport.
 //
 // The client follows up to 10 redirects, and returns a *CredentialPlacementError
 // with reason too_many_redirects on the 11th. Before it follows a redirect from
@@ -30,7 +29,7 @@ const maxRedirects = 10
 // from the Location header.
 func (ac *AccessContext) HTTPClient(opts ...HTTPClientOption) *http.Client {
 	cfg := newHTTPClientConfig(opts)
-	t := ac.newTransport(http.DefaultTransport, cfg.presentation)
+	t := ac.newTransport(cfg.base, cfg.presentation)
 	return &http.Client{
 		Transport: t,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {

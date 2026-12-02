@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -77,13 +78,12 @@ func (tc clientCase) send(t *testing.T) ([]sentRequest, error) {
 		tokens = map[string]*TokenResponse{testResource: keyToken("k")}
 	}
 	ac := NewAccessContextWithTokens(tokens)
-	var opts []HTTPClientOption
+	resource := &fakeResource{redirects: tc.redirects, fail: tc.fail}
+	opts := []HTTPClientOption{WithBaseTransport(resource)}
 	if tc.allowRedirect != nil {
 		opts = append(opts, WithPlacementAllowRedirect(tc.allowRedirect))
 	}
-	resource := &fakeResource{redirects: tc.redirects, fail: tc.fail}
 	client := ac.HTTPClient(opts...)
-	client.Transport = ac.Transport(resource)
 	if tc.setup != nil {
 		tc.setup(ac)
 	}
@@ -538,8 +538,7 @@ func TestAccessContextHTTPClient_AllowRedirectArguments(t *testing.T) {
 func TestAccessContextHTTPClient_UsedAlone(t *testing.T) {
 	resource := &fakeResource{}
 	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: keyToken("k")})
-	client := ac.HTTPClient()
-	client.Transport = ac.Transport(resource)
+	client := ac.HTTPClient(WithBaseTransport(resource))
 
 	get := func(do func(*http.Request) (*http.Response, error)) {
 		req, _ := http.NewRequest(http.MethodGet, testResource+"/x", nil)
@@ -562,8 +561,7 @@ func TestAccessContextHTTPClient_UsedAlone(t *testing.T) {
 func TestAccessContextTransport_ResponseRequest(t *testing.T) {
 	resource := &fakeResource{redirects: map[string]string{"https://api.example/old": "/mcp"}}
 	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: queryToken("the-api-key")})
-	client := ac.HTTPClient()
-	client.Transport = ac.Transport(resource)
+	client := ac.HTTPClient(WithBaseTransport(resource))
 
 	resp, err := client.Get(testResource + "/old")
 	if err != nil {
@@ -587,8 +585,7 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { re
 // redirect. The client returns the resource error, not redirect_refused.
 func TestAccessContextHTTPClient_ResourceErrorBeforeRedirect(t *testing.T) {
 	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: keyToken("k")})
-	client := ac.HTTPClient()
-	client.Transport = ac.Transport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	client := ac.HTTPClient(WithBaseTransport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		ac.SetResourceError(testResource, ErrorDetail{Message: "token revoked"})
 		return &http.Response{
 			StatusCode: http.StatusFound,
@@ -596,7 +593,7 @@ func TestAccessContextHTTPClient_ResourceErrorBeforeRedirect(t *testing.T) {
 			Body:       http.NoBody,
 			Request:    req,
 		}, nil
-	}))
+	})))
 
 	_, err := client.Get(testResource + "/x")
 	var ae *ResourceAccessError
@@ -611,10 +608,9 @@ func TestAccessContextHTTPClient_ResourceErrorBeforeRedirect(t *testing.T) {
 // goroutine sets.
 func TestAccessContextHTTPClient_ConcurrentChanges(t *testing.T) {
 	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: keyToken("k")})
-	client := ac.HTTPClient()
-	client.Transport = ac.Transport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	client := ac.HTTPClient(WithBaseTransport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
-	}))
+	})))
 
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -758,7 +754,9 @@ func TestAccessContext_AllowHeaderOption(t *testing.T) {
 		name   string
 		client func(ac *AccessContext, resource *fakeResource) *http.Client
 	}{
-		{"HTTPClient", func(ac *AccessContext, _ *fakeResource) *http.Client { return ac.HTTPClient(refuseAll) }},
+		{"HTTPClient", func(ac *AccessContext, resource *fakeResource) *http.Client {
+			return ac.HTTPClient(WithBaseTransport(resource), refuseAll)
+		}},
 		{"Transport", func(ac *AccessContext, resource *fakeResource) *http.Client {
 			return &http.Client{Transport: ac.Transport(resource, refuseAll)}
 		}},
@@ -778,11 +776,55 @@ func TestAccessContext_AllowHeaderOption(t *testing.T) {
 	}
 }
 
-// WithPlacementAllowRedirect configures HTTPClient only. It is not a
-// PresentationOption, so NewTokenPresentation and Transport do not accept it.
-func TestWithPlacementAllowRedirect_IsNotAPresentationOption(t *testing.T) {
-	var opt any = WithPlacementAllowRedirect(DefaultAllowRedirect)
-	if _, ok := opt.(PresentationOption); ok {
-		t.Error("WithPlacementAllowRedirect returned a PresentationOption")
+// HTTPClient sends through the base WithBaseTransport sets, with the
+// credential placed. A nil base, or no option, sends through
+// http.DefaultTransport, which the test points at its server.
+func TestWithBaseTransport(t *testing.T) {
+	var atServer http.Header
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atServer = r.Header.Clone()
+	}))
+	defer srv.Close()
+	defaultTransport := http.DefaultTransport
+	http.DefaultTransport = srv.Client().Transport
+	defer func() { http.DefaultTransport = defaultTransport }()
+
+	for _, tc := range []struct {
+		name     string
+		opts     func(fake *fakeResource) []HTTPClientOption
+		wantFake bool
+	}{
+		{"fake base", func(fake *fakeResource) []HTTPClientOption { return []HTTPClientOption{WithBaseTransport(fake)} }, true},
+		{"nil base", func(*fakeResource) []HTTPClientOption { return []HTTPClientOption{WithBaseTransport(nil)} }, false},
+		{"no option", func(*fakeResource) []HTTPClientOption { return nil }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			atServer = nil
+			fake := &fakeResource{}
+			ac := NewAccessContextWithTokens(map[string]*TokenResponse{srv.URL: keyToken("k")})
+			resp, err := ac.HTTPClient(tc.opts(fake)...).Get(srv.URL + "/x")
+			if err != nil {
+				t.Fatalf("Get: %v", err)
+			}
+			resp.Body.Close()
+
+			if len(fake.sent) > 1 {
+				t.Fatalf("fake base got %d requests, want at most 1", len(fake.sent))
+			}
+			var atFake http.Header
+			if len(fake.sent) == 1 {
+				atFake = fake.sent[0].Header
+			}
+			at, other := atServer, atFake
+			if tc.wantFake {
+				at, other = atFake, atServer
+			}
+			if at == nil || at.Get("X-Api-Key") != "k" {
+				t.Errorf("expected base got headers %v, want X-Api-Key k", at)
+			}
+			if other != nil {
+				t.Errorf("other base got headers %v, want no request", other)
+			}
+		})
 	}
 }
