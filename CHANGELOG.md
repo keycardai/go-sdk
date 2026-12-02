@@ -1,3 +1,17 @@
+## v0.46.0 (2026-12-02)
+- ci: add Dependabot version updates for Go modules and actions (SDK-182) (#105)
+- ci(spiffe): tag a pending SPIFFE release when the root has nothing to bump (#104)
+- ci: treat a merge with nothing to release as success (#103)
+- ci: build changelog entries from commit subjects (#102)
+
+### BREAKING CHANGE
+
+- feat(oauth)!: obtain resource tokens from the local Keycard agent (#65)
+
+  TokenResponse.ExpiresIn is now *int. Callers that read
+  it dereference after a nil check; callers that construct a
+  TokenResponse take the address of a local.
+
 ## v0.45.3 (2026-11-27)
 
 
