@@ -92,3 +92,32 @@ func ExampleIntrospectToken() {
 	fmt.Println("active:", result.Active)
 	// Output: active: false
 }
+
+// ExampleNewResourceClient calls a resource with a token from the local Keycard
+// agent. The socket comes from KEYCARD_SOCKET, set by `keycard run`, or is the
+// `keycard agent` daemon's default, which needs the org and zone.
+func ExampleNewResourceClient() {
+	source, err := oauth.NewAgentTokenSource(
+		oauth.WithAgentWorkload("nightly-report"),
+		oauth.WithAgentOrg("org-id"),
+		oauth.WithAgentZone("zone-id"),
+	)
+	if err != nil {
+		panic(err)
+	}
+	client, err := oauth.NewResourceClient(source, "https://api.github.com", "repo")
+	if err != nil {
+		panic(err)
+	}
+
+	resp, err := client.Get("https://api.github.com/user")
+	if oauth.IsDeclined(err) {
+		fmt.Println("the request was declined")
+		return
+	}
+	if err != nil {
+		panic(err)
+	}
+	defer resp.Body.Close()
+	fmt.Println(resp.Status)
+}
