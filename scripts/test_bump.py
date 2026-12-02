@@ -96,6 +96,7 @@ class BumpTests(unittest.TestCase):
             "ci(spiffe)!: remove support for the previous runner\n\x00",
             "chore: update the defaults\nBREAKING CHANGE: old configs no longer work\n\x00",
             "chore: update the defaults\nBREAKING-CHANGE: old configs no longer work\n\x00",
+            "chore: update the defaults\nBREAKING CHANGE(spiffe): old configs no longer work\n\x00",
         ):
             with self.subTest(message=message):
                 output = io.StringIO()

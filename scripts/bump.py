@@ -135,7 +135,9 @@ def submodule_increment(name: str) -> str | None:
     for message in log.split("\0"):
         subject, _, body = message.strip().partition("\n")
         match = re.match(r"^(\w+)(?:\(.+\))?(!)?:", subject)
-        if (match and match.group(2)) or re.search(r"^BREAKING[- ]CHANGE:", body, re.M):
+        if (match and match.group(2)) or re.search(
+            r"^BREAKING[- ]CHANGE(\(.+\))?!?:", body, re.M
+        ):
             # Like major_version_zero, a breaking change below 1.0.0 is a
             # minor bump; a Go v2+ module would also need a new module path.
             return "MINOR" if submodule_version(name).startswith("0.") else "MAJOR"
