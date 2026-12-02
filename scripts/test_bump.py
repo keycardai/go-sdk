@@ -21,6 +21,7 @@ GIT_ENV = {
 }
 
 SPIFFE_BUMP = ("cz", "--config", "spiffe/.cz.toml", "bump", "--yes", "--increment", "PATCH")
+SPIFFE_MINOR_BUMP = (*SPIFFE_BUMP[:-1], "MINOR")
 PUSH = ("git", "push", "origin", "main", "--follow-tags")
 
 
@@ -50,6 +51,7 @@ class BumpTests(unittest.TestCase):
                 "",
             ),
             SPIFFE_BUMP: (0, "bump: spiffe 0.1.0 → 0.1.1", ""),
+            SPIFFE_MINOR_BUMP: (0, "", ""),
             ("git", "rev-list", "--count", "origin/main..HEAD"): (0, ahead, ""),
             PUSH: (0, "", ""),
             ("git", "push", "origin", "--tags"): (0, "", ""),
@@ -87,6 +89,26 @@ class BumpTests(unittest.TestCase):
         self.assertIn(SPIFFE_BUMP, calls)
         self.assertIn(PUSH, calls)
         self.assertIn("Successfully completed version bump", output.getvalue())
+
+    def test_breaking_spiffe_changes_bump_the_minor_version(self):
+        for message in (
+            "build!: require Go 1.26\n\x00",
+            "ci(spiffe)!: remove support for the previous runner\n\x00",
+            "chore: update the defaults\nBREAKING CHANGE: old configs no longer work\n\x00",
+            "chore: update the defaults\nBREAKING-CHANGE: old configs no longer work\n\x00",
+            "chore: update the defaults\nBREAKING CHANGE(spiffe): old configs no longer work\n\x00",
+        ):
+            with self.subTest(message=message):
+                output = io.StringIO()
+                calls = self.run_main(21, "[NO_COMMITS_TO_BUMP]", output, spiffe_log=message)
+                self.assertIn(SPIFFE_MINOR_BUMP, calls)
+
+    def test_non_breaking_build_and_chore_do_not_release_spiffe(self):
+        for message in ("build: update CI images\n\x00", "chore: tidy the config\n\x00"):
+            with self.subTest(message=message):
+                output = io.StringIO()
+                self.run_main(21, "[NO_COMMITS_TO_BUMP]", output, spiffe_log=message)
+                self.assertIn("No releasable changes in spiffe. Skipping its bump.", output.getvalue())
 
     def test_other_bump_failures_are_fatal(self):
         for exit_code, stderr in ((3, "[NO_COMMITS_FOUND]"), (7, "[BUMP_TAG_FAILED]")):
