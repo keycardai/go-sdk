@@ -133,17 +133,16 @@ def submodule_increment(name: str) -> str | None:
         return None
     increment = None
     for message in log.split("\0"):
-        subject = message.strip().split("\n", 1)[0]
-        match = re.match(r"^(feat|fix|refactor|perf)(\(.+\))?(!)?:", subject)
-        if not match:
-            continue
-        if match.group(3) or re.search(r"^BREAKING[- ]CHANGE:", message, re.M):
+        subject, _, body = message.strip().partition("\n")
+        match = re.match(r"^(\w+)(?:\(.+\))?(!)?:", subject)
+        if (match and match.group(2)) or re.search(r"^BREAKING[- ]CHANGE:", body, re.M):
             # Like major_version_zero, a breaking change below 1.0.0 is a
             # minor bump; a Go v2+ module would also need a new module path.
             return "MINOR" if submodule_version(name).startswith("0.") else "MAJOR"
-        if match.group(1) == "feat":
+        commit_type = match.group(1) if match else None
+        if commit_type == "feat":
             increment = "MINOR"
-        elif increment is None:
+        elif commit_type in ("fix", "refactor", "perf") and increment is None:
             increment = "PATCH"
     return increment
 
