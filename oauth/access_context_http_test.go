@@ -189,6 +189,10 @@ func TestAccessContextHTTPClient(t *testing.T) {
 		{clientCase{name: "another origin goes out unchanged", url: "https://other.example/x",
 			header: http.Header{"Authorization": {"Bearer app"}}},
 			[]sentRequest{sent("https://other.example/x", http.Header{"Authorization": {"Bearer app"}})}},
+		// Spec row 32. Hosts compare by ASCII case only, so apİ.example (U+0130)
+		// is another origin.
+		{clientCase{name: "non-ASCII look-alike host goes out unchanged", url: "https://ap\u0130.example/x"},
+			[]sentRequest{sent("https://ap%C4%B0.example/x", http.Header{})}},
 		// Spec row 33.
 		{clientCase{name: "longest path /a/b", url: "/a/b/c",
 			tokens: map[string]*TokenResponse{testResource + "/a": keyToken("ka"), testResource + "/a/b": keyToken("kab")}},
@@ -411,6 +415,10 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		{clientCase: clientCase{name: "redirect to another port", url: "/mcp",
 			redirects: map[string]string{"https://api.example/mcp": "https://api.example:8443/mcp"}},
 			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "https://api.example:8443"},
+		// Spec row 38.
+		{clientCase: clientCase{name: "redirect to a non-ASCII look-alike host", url: "/mcp",
+			redirects: map[string]string{"https://api.example/mcp": "https://ap\u0130.example/mcp"}},
+			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "https://ap\u0130.example"},
 		// Spec row 39.
 		{clientCase: clientCase{name: "refused redirect Location holds the key", url: "/mcp",
 			tokens:    map[string]*TokenResponse{testResource: queryToken(key)},

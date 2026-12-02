@@ -16,6 +16,21 @@ func EqualFold(a, b string) bool {
 	return true
 }
 
+// ToLower returns s with ASCII letters lowercased. Every other byte is kept, so
+// "İ" stays "İ". Schemes and hostnames compare in this form.
+func ToLower(s string) string {
+	for i := 0; i < len(s); i++ {
+		if 'A' <= s[i] && s[i] <= 'Z' {
+			b := []byte(s)
+			for j := i; j < len(b); j++ {
+				b[j] = lower(b[j])
+			}
+			return string(b)
+		}
+	}
+	return s
+}
+
 func lower(c byte) byte {
 	if 'A' <= c && c <= 'Z' {
 		return c + ('a' - 'A')

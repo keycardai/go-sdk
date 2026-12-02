@@ -26,3 +26,24 @@ func TestEqualFold(t *testing.T) {
 		}
 	}
 }
+
+// Only ASCII letters lowercase. strings.ToLower maps the non-ASCII letters
+// below to ASCII; ToLower must keep them.
+func TestToLower(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"", ""},
+		{"github.com", "github.com"},
+		{"GitHub.COM", "github.com"},
+		{"HTTPS", "https"},
+		{"g\u0130thub.com", "g\u0130thub.com"},           // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE
+		{"\u212aeycard.example", "\u212aeycard.example"}, // U+212A KELVIN SIGN
+		{"G\u0130THUB.com", "g\u0130thub.com"},
+		{"@[`{", "@[`{"}, // 0x40 and 0x60 differ by the case bit but are not letters
+	} {
+		if got := ToLower(tc.in); got != tc.want {
+			t.Errorf("ToLower(%q): got %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

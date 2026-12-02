@@ -51,6 +51,8 @@ func TestOriginOf(t *testing.T) {
 		{"https://a.example/x", "http://a.example/x", false},
 		{"https://a.example/x", "https://b.example/x", false},
 		{"https://a.example/x", "https://a.example:8443/x", false},
+		{"https://github.com/x", "https://g\u0130thub.com/x", false},           // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE
+		{"https://keycard.example/x", "https://\u212aeycard.example/x", false}, // U+212A KELVIN SIGN
 	}
 	for _, tt := range tests {
 		a, _ := url.Parse(tt.a)
