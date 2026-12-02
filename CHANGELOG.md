@@ -1,3 +1,11 @@
+## v0.48.0 (2026-12-02)
+
+### BREAKING CHANGE
+
+- build!: require Go 1.26 (#111)
+
+  Go 1.26 or newer is required; Go 1.23 to 1.25 are no longer supported.
+
 ## v0.47.0 (2026-12-02)
 - feat(oauth): send Keycard-API-Key and Keycard-Password credentials (#73)
 

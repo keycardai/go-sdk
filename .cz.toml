@@ -1,7 +1,7 @@
 [tool.commitizen]
 name = "cz_customize"
 template = "scripts/changelog.md.j2"
-version = "0.47.0"
+version = "0.48.0"
 tag_format = "v${version}"
 update_changelog_on_bump = true
 bump_message = "bump: credentials-go $current_version → $new_version"
