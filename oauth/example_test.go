@@ -2,6 +2,7 @@ package oauth_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -120,4 +121,41 @@ func ExampleNewResourceClient() {
 	}
 	defer resp.Body.Close()
 	fmt.Println(resp.Status)
+}
+
+// ExampleNewTokenPresentation shows where a Keycard-Password credential goes:
+// the username in one header and the password in another. The printed forms
+// leave out the secrets.
+func ExampleNewTokenPresentation() {
+	token := &oauth.TokenResponse{
+		AccessToken: "plaid-secret",
+		TokenType:   oauth.TokenTypeKeycardPassword,
+		Username:    "plaid-client-id",
+		Method: json.RawMessage(`{
+			"username": {"in": "header", "name": "PLAID-CLIENT-ID"},
+			"password": {"in": "header", "name": "PLAID-SECRET"}
+		}`),
+	}
+	presentation, err := oauth.NewTokenPresentation(token)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(presentation)
+	fmt.Println(token)
+	// Output:
+	// {Headers:[Plaid-Client-Id Plaid-Secret] Query:[] Cookies:[]}
+	// {TokenType:Keycard-Password ExpiresIn:<nil> Scope:[] IssuedTokenType: Method:{"username":{"in":"header","name":"PLAID-CLIENT-ID"},"password":{"in":"header","name":"PLAID-SECRET"}}}
+}
+
+// ExampleAccessContext_HTTPClient sends a request with the token granted for
+// the resource the URL falls under.
+func ExampleAccessContext_HTTPClient() {
+	var ac *oauth.AccessContext // from mcp.AccessContextFromRequest or AuthProvider.ExchangeTokens
+
+	resp, err := ac.HTTPClient().Get("https://api.pagerduty.com/incidents")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer resp.Body.Close()
 }

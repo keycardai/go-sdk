@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/keycardai/go-sdk/internal/ascii"
 	"github.com/keycardai/go-sdk/internal/printed"
 	"github.com/keycardai/go-sdk/oauth"
 )
@@ -214,12 +215,15 @@ func NewDelegationClient(issuer, clientID, clientSecret string, opts ...Delegati
 // Invoke delegates a call to the target agent on the user's behalf. It discovers the
 // target's card, exchanges subjectToken (the inbound user token) for a token scoped to
 // the target, and invokes the target's JSON-RPC endpoint with that token, sending msg.
-// The agent answers with a message or a task; see Result.
+// The token goes in Authorization: Bearer. The agent answers with a message or a task;
+// see Result.
 //
 // A discovery, exchange, or invocation failure is returned as a *DiscoveryError, an
 // OAuth error from the exchange (wrapped), or an *InvocationError respectively. On an
 // exchange failure the target agent is not invoked. An endpoint on an untrusted
-// origin returns a *ConfigurationError before the exchange.
+// origin returns a *ConfigurationError before the exchange. When the exchange returns
+// a token_type other than Bearer, the agent is not invoked, and the *InvocationError
+// wraps an *oauth.CredentialPlacementError with reason unsupported_token_type.
 func (c *DelegationClient) Invoke(ctx context.Context, target, subjectToken string, msg Message) (*Result, error) {
 	if strings.TrimSpace(subjectToken) == "" {
 		return nil, &ConfigurationError{Message: "subject_token must not be empty"}
@@ -255,6 +259,13 @@ func (c *DelegationClient) Invoke(ctx context.Context, target, subjectToken stri
 	})
 	if err != nil {
 		return nil, fmt.Errorf("a2a delegation: token exchange for %s: %w", audience, err)
+	}
+	if t := tokenResp.TokenType; t != "" && !ascii.EqualFold(t, oauth.TokenTypeBearer) {
+		return nil, &InvocationError{Message: "sending token", Err: &oauth.CredentialPlacementError{
+			Reason:    oauth.PlacementUnsupportedTokenType,
+			TokenType: t,
+			Message:   "A2A delegation sends the token as Bearer",
+		}}
 	}
 
 	respMsg, task, err := c.invoke(ctx, target, targetOrigin, endpoint, tokenResp.AccessToken, msg)

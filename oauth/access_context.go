@@ -3,6 +3,8 @@ package oauth
 import (
 	"fmt"
 	"log/slog"
+	"maps"
+	"sync"
 
 	"github.com/keycardai/go-sdk/internal/printed"
 )
@@ -45,16 +47,21 @@ func (*ResourceAccessError) keycardError() {}
 //
 // String, GoString, and LogValue show the resources that have a token, never the
 // tokens.
+//
+// An AccessContext is safe for concurrent use.
 type AccessContext struct {
+	mu             sync.RWMutex
 	tokens         map[string]*TokenResponse
 	resourceErrors map[string]ErrorDetail
 	globalError    *ErrorDetail
 }
 
 func (ac *AccessContext) printed() printed.Struct {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	return printed.Struct{Type: "oauth.AccessContext", Fields: []printed.Field{
 		{Name: "Resources", Key: "resources", Value: printed.Keys(ac.tokens)},
-		{Name: "ResourceErrors", Key: "resource_errors", Value: ac.resourceErrors},
+		{Name: "ResourceErrors", Key: "resource_errors", Value: maps.Clone(ac.resourceErrors)},
 		{Name: "GlobalError", Key: "global_error", Value: ac.globalError},
 	}}
 }
@@ -91,12 +98,20 @@ func NewAccessContextWithTokens(tokens map[string]*TokenResponse) *AccessContext
 
 // SetToken sets a successful token for a resource (clears any error for that resource).
 func (ac *AccessContext) SetToken(resource string, token *TokenResponse) {
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
+	ac.setTokenLocked(resource, token)
+}
+
+func (ac *AccessContext) setTokenLocked(resource string, token *TokenResponse) {
 	ac.tokens[resource] = token
 	delete(ac.resourceErrors, resource)
 }
 
 // SetBulkTokens sets multiple tokens at once.
 func (ac *AccessContext) SetBulkTokens(tokens map[string]*TokenResponse) {
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
 	for resource, token := range tokens {
 		ac.tokens[resource] = token
 	}
@@ -104,12 +119,20 @@ func (ac *AccessContext) SetBulkTokens(tokens map[string]*TokenResponse) {
 
 // SetResourceError sets an error for a specific resource (clears any token for that resource).
 func (ac *AccessContext) SetResourceError(resource string, detail ErrorDetail) {
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
+	ac.setResourceErrorLocked(resource, detail)
+}
+
+func (ac *AccessContext) setResourceErrorLocked(resource string, detail ErrorDetail) {
 	ac.resourceErrors[resource] = detail
 	delete(ac.tokens, resource)
 }
 
 // SetError sets a global error.
 func (ac *AccessContext) SetError(detail ErrorDetail) {
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
 	ac.globalError = &detail
 }
 
@@ -118,25 +141,35 @@ func (ac *AccessContext) SetError(detail ErrorDetail) {
 // invariant per resource); other's global error overwrites this one (last-wins, matching
 // the TypeScript convention).
 func (ac *AccessContext) Merge(other *AccessContext) {
-	if other == nil {
+	if other == nil || other == ac {
 		return
 	}
-	for resource, token := range other.tokens {
-		ac.SetToken(resource, token)
+	// Merge holds one lock at a time, so a.Merge(b) and b.Merge(a) running
+	// in parallel do not deadlock.
+	other.mu.RLock()
+	tokens, resourceErrors, globalError := maps.Clone(other.tokens), maps.Clone(other.resourceErrors), other.globalError
+	other.mu.RUnlock()
+
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
+	for resource, token := range tokens {
+		ac.setTokenLocked(resource, token)
 	}
-	for resource, detail := range other.resourceErrors {
-		ac.SetResourceError(resource, detail)
+	for resource, detail := range resourceErrors {
+		ac.setResourceErrorLocked(resource, detail)
 	}
-	if other.globalError != nil {
-		ac.globalError = other.globalError
+	if globalError != nil {
+		ac.globalError = globalError
 	}
 }
 
 // Access returns the token for the given resource, or a *ResourceAccessError if the
 // resource has an error or no token.
 func (ac *AccessContext) Access(resource string) (*TokenResponse, error) {
-	if ac.globalError != nil {
-		return nil, &ResourceAccessError{Message: ac.globalError.Message}
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
+	if err := ac.globalAccessErrorLocked(); err != nil {
+		return nil, err
 	}
 	if _, hasErr := ac.resourceErrors[resource]; hasErr {
 		return nil, &ResourceAccessError{Message: ac.resourceErrors[resource].Message}
@@ -148,8 +181,25 @@ func (ac *AccessContext) Access(resource string) (*TokenResponse, error) {
 	return token, nil
 }
 
+// globalAccessError returns the *ResourceAccessError for a global error, or
+// nil when none is set.
+func (ac *AccessContext) globalAccessError() error {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
+	return ac.globalAccessErrorLocked()
+}
+
+func (ac *AccessContext) globalAccessErrorLocked() error {
+	if ac.globalError == nil {
+		return nil
+	}
+	return &ResourceAccessError{Message: ac.globalError.Message}
+}
+
 // Status returns the overall status of the context.
 func (ac *AccessContext) Status() AccessContextStatus {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	if ac.globalError != nil {
 		return StatusError
 	}
@@ -161,27 +211,37 @@ func (ac *AccessContext) Status() AccessContextStatus {
 
 // HasErrors returns true if any errors occurred (global or per-resource).
 func (ac *AccessContext) HasErrors() bool {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	return ac.globalError != nil || len(ac.resourceErrors) > 0
 }
 
 // HasError returns true if a global error is set.
 func (ac *AccessContext) HasError() bool {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	return ac.globalError != nil
 }
 
 // HasResourceError returns true if the specific resource had an error.
 func (ac *AccessContext) HasResourceError(resource string) bool {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	_, ok := ac.resourceErrors[resource]
 	return ok
 }
 
 // GetError returns the global error, or nil.
 func (ac *AccessContext) GetError() *ErrorDetail {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	return ac.globalError
 }
 
 // GetResourceError returns the error for a specific resource, or nil.
 func (ac *AccessContext) GetResourceError(resource string) *ErrorDetail {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	if detail, ok := ac.resourceErrors[resource]; ok {
 		return &detail
 	}
@@ -190,15 +250,17 @@ func (ac *AccessContext) GetResourceError(resource string) *ErrorDetail {
 
 // GetErrors returns all errors (global + per-resource).
 func (ac *AccessContext) GetErrors() (resources map[string]ErrorDetail, globalError *ErrorDetail) {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	result := make(map[string]ErrorDetail, len(ac.resourceErrors))
-	for k, v := range ac.resourceErrors {
-		result[k] = v
-	}
+	maps.Copy(result, ac.resourceErrors)
 	return result, ac.globalError
 }
 
 // SuccessfulResources returns the list of resources with successful token exchanges.
 func (ac *AccessContext) SuccessfulResources() []string {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	resources := make([]string, 0, len(ac.tokens))
 	for r := range ac.tokens {
 		resources = append(resources, r)
@@ -208,6 +270,8 @@ func (ac *AccessContext) SuccessfulResources() []string {
 
 // FailedResources returns the list of resources with failed token exchanges.
 func (ac *AccessContext) FailedResources() []string {
+	ac.mu.RLock()
+	defer ac.mu.RUnlock()
 	resources := make([]string, 0, len(ac.resourceErrors))
 	for r := range ac.resourceErrors {
 		resources = append(resources, r)

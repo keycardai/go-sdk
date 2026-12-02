@@ -83,9 +83,12 @@ func TestPrintLeavesOutSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// token sets every field, so the test checks that each secret's value is
+	// left out and that Method is shown.
 	token := &TokenResponse{
 		AccessToken: "access-token", TokenType: "Bearer", ExpiresIn: intPtr(3600), RefreshToken: "refresh-token",
 		IDToken: "id-token", Scope: []string{"openid"}, IssuedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+		UserID: "user-id", Username: "user-name", Method: []byte(`{"in": "header", "name": "X-API-Key"}`),
 	}
 	tokenFile := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(tokenFile, []byte("file-token"), 0o600); err != nil {
@@ -142,15 +145,16 @@ func TestPrintLeavesOutSecrets(t *testing.T) {
 			secrets: []string{"device-code"},
 		},
 		{
-			name:    "TokenResponse",
-			value:   token,
-			want:    "{TokenType:Bearer ExpiresIn:3600 Scope:[openid] IssuedTokenType:urn:ietf:params:oauth:token-type:access_token UserID:}",
-			secrets: []string{"access-token", "refresh-token", "id-token"},
+			name:  "TokenResponse",
+			value: token,
+			want: "{TokenType:Bearer ExpiresIn:3600 Scope:[openid] IssuedTokenType:urn:ietf:params:oauth:token-type:access_token " +
+				`Method:{"in":"header","name":"X-API-Key"}}`,
+			secrets: []string{"access-token", "refresh-token", "id-token", "user-id", "user-name"},
 		},
 		{
 			name:    "TokenResponse with no expires_in",
 			value:   &TokenResponse{AccessToken: "access-token", TokenType: "Bearer"},
-			want:    "{TokenType:Bearer ExpiresIn:<nil> Scope:[] IssuedTokenType: UserID:}",
+			want:    "{TokenType:Bearer ExpiresIn:<nil> Scope:[] IssuedTokenType: Method:}",
 			secrets: []string{"access-token"},
 		},
 		{
@@ -407,7 +411,8 @@ func TestPrintedFormsListEveryField(t *testing.T) {
 		entry(RevokeTokenRequest{}, "Token", "ClientSecret"),
 		entry(&TokenExchangeClient{}),
 		entry(TokenExchangeRequest{}, "SubjectToken", "ActorToken", "ClientAssertion"),
-		entry(TokenResponse{}, "AccessToken", "RefreshToken", "IDToken"),
+		entry(TokenPresentation{}),
+		entry(TokenResponse{}, "AccessToken", "RefreshToken", "IDToken", "UserID", "Username"),
 		entry(&WebIdentityCredential{}),
 		entry(&WorkloadIdentityCredential{}),
 	})

@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// "localhost" compares by ASCII case only.
 func TestValidOrigin(t *testing.T) {
 	tests := []struct {
 		raw  string
@@ -20,7 +21,10 @@ func TestValidOrigin(t *testing.T) {
 		{"http://api.example", false},
 		{"http://128.0.0.1", false},
 		{"http://[::ffff:127.0.0.1]", false},
+		{"http://localho\u017ft", false},
+		{"http://localhost.example", false},
 		{"ftp://api.example", false},
+		{"https://", false},
 		{"urn:example:api", false},
 		{"api.example", false},
 	}
@@ -47,6 +51,8 @@ func TestOriginOf(t *testing.T) {
 		{"https://a.example/x", "http://a.example/x", false},
 		{"https://a.example/x", "https://b.example/x", false},
 		{"https://a.example/x", "https://a.example:8443/x", false},
+		{"https://github.com/x", "https://g\u0130thub.com/x", false},           // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE
+		{"https://keycard.example/x", "https://\u212aeycard.example/x", false}, // U+212A KELVIN SIGN
 	}
 	for _, tt := range tests {
 		a, _ := url.Parse(tt.a)

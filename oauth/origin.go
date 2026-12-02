@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/keycardai/go-sdk/internal/ascii"
 )
 
 // Origins as Credential Placement defines them, for every client in this
@@ -16,11 +18,11 @@ func validOrigin(u *url.URL) bool {
 	if host == "" {
 		return false
 	}
-	switch strings.ToLower(u.Scheme) {
+	switch ascii.ToLower(u.Scheme) {
 	case "https":
 		return true
 	case "http":
-		if strings.EqualFold(host, "localhost") {
+		if ascii.EqualFold(host, "localhost") {
 			return true
 		}
 		ip := net.ParseIP(host)
@@ -37,11 +39,12 @@ func validOrigin(u *url.URL) bool {
 	}
 }
 
-// originOf returns the scheme, host and port of u, with scheme and host
-// lowercased and the default port filled in for http and https, so two URLs
-// share an origin exactly when their originOf values are equal.
+// originOf returns the scheme, host and port of u, with ASCII letters in scheme
+// and host lowercased and the default port filled in for http and https, so two
+// URLs share an origin exactly when their originOf values are equal. A
+// non-ASCII host never equals an ASCII one.
 func originOf(u *url.URL) string {
-	scheme := strings.ToLower(u.Scheme)
+	scheme := ascii.ToLower(u.Scheme)
 	port := u.Port()
 	if port == "" {
 		switch scheme {
@@ -51,5 +54,5 @@ func originOf(u *url.URL) string {
 			port = "443"
 		}
 	}
-	return scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+	return scheme + "://" + net.JoinHostPort(ascii.ToLower(u.Hostname()), port)
 }

@@ -201,6 +201,7 @@ func TestKeycardErrorMarker(t *testing.T) {
 		{"AgentResponseError", &AgentResponseError{Message: "bad", Err: errors.New("cause")}, true},
 		{"ConfigurationError", &ConfigurationError{Message: "bad config"}, true},
 		{"CredentialDiscoveryError", &CredentialDiscoveryError{Message: "no credential"}, true},
+		{"CredentialPlacementError", &CredentialPlacementError{Reason: PlacementInvalidMethod, Message: "bad method"}, true},
 		{"DeviceAuthorizationDiscoveryError", &DeviceAuthorizationDiscoveryError{Message: "discovery", Err: errors.New("reset")}, true},
 		{"HTTPError", &HTTPError{Message: "not found", Status: 404}, true},
 		{"NetworkError", &NetworkError{Message: "request failed", Err: errors.New("reset")}, true},
