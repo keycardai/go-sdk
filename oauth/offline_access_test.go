@@ -131,17 +131,27 @@ func TestDeviceOfflineAccessRequest(t *testing.T) {
 
 // Spec row 40: successful device polling reports scope independently of refresh-token presence.
 func TestDeviceOfflineAccessGrant(t *testing.T) {
-	for _, scope := range []string{"openid offline_access", "openid"} {
-		t.Run(scope, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, scope, refreshToken string
+	}{
+		{name: "offline scope with a refresh token", scope: "openid offline_access", refreshToken: "rt"},
+		{name: "foreground scope with a refresh token", scope: "openid", refreshToken: "rt"},
+		{name: "offline scope without a refresh token", scope: "openid offline_access"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			zone := newFakeZone(t)
-			zone.script(tokenStep{status: 200, body: map[string]string{"access_token": "at", "refresh_token": "rt", "scope": scope}})
+			body := map[string]string{"access_token": "at", "scope": tc.scope}
+			if tc.refreshToken != "" {
+				body["refresh_token"] = tc.refreshToken
+			}
+			zone.script(tokenStep{status: 200, body: body})
 			client, _, auth := newWaitClient(t, zone, 5, 600)
 			token, err := client.PollToken(t.Context(), auth)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if token.RefreshToken != "rt" || !slices.Equal(token.Scope, strings.Fields(scope)) {
-				t.Errorf("got refresh token %q and scope %q, want rt and %q", token.RefreshToken, token.Scope, scope)
+			if token.RefreshToken != tc.refreshToken || !slices.Equal(token.Scope, strings.Fields(tc.scope)) {
+				t.Errorf("got refresh token %q and scope %q, want %q and %q", token.RefreshToken, token.Scope, tc.refreshToken, tc.scope)
 			}
 		})
 	}
