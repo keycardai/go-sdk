@@ -380,8 +380,8 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI,
 			}, started)
 		}
 
-		var jwkSet jwkSetJSON
-		if err := json.Unmarshal(data, &jwkSet); err != nil {
+		keys, err := decodeJWKS(data)
+		if err != nil {
 			return nil, &JWKSFetchError{
 				Message: fmt.Sprintf("decoding JWKS from %q", jwksURI), Err: err,
 			}
@@ -391,10 +391,10 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI,
 		k.mu.Lock()
 		if k.generation == started {
 			delete(k.jwksRetry, jwksURI)
-			k.jwksCache[jwksURI] = &jwksSetEntry{keys: jwkSet.Keys, fetchedAt: now, expiresAt: now.Add(k.cfg.keyTTL)}
+			k.jwksCache[jwksURI] = &jwksSetEntry{keys: keys, fetchedAt: now, expiresAt: now.Add(k.cfg.keyTTL)}
 		}
 		k.mu.Unlock()
-		return jwkSet.Keys, nil
+		return keys, nil
 	})
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
@@ -519,8 +519,24 @@ func assertSameOrigin(issuer, jwksURI string) error {
 
 // JWKS JSON structures
 
-type jwkSetJSON struct {
-	Keys []jwkJSON `json:"keys"`
+func decodeJWKS(data []byte) ([]jwkJSON, error) {
+	var set struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := json.Unmarshal(data, &set); err != nil {
+		return nil, err
+	}
+	if set.Keys == nil {
+		return nil, fmt.Errorf("JWKS keys must be an array")
+	}
+	keys := make([]jwkJSON, 0, len(set.Keys))
+	for _, raw := range set.Keys {
+		var key *jwkJSON
+		if err := json.Unmarshal(raw, &key); err == nil && key != nil {
+			keys = append(keys, *key)
+		}
+	}
+	return keys, nil
 }
 
 type jwkJSON struct {

@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"math/big"
 	"net/http"
@@ -39,6 +40,14 @@ func keyTypesZone(t *testing.T, before []map[string]any, after ...map[string]any
 		"e": Base64URLEncode(big.NewInt(int64(key.PublicKey.E)).Bytes()),
 	})
 	keys = append(keys, after...)
+	srv, fetches := jwksBodyZone(t, func(w http.ResponseWriter) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
+	})
+	return srv, key, fetches
+}
+
+func jwksBodyZone(t *testing.T, writeJWKS func(http.ResponseWriter)) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
 	var fetches atomic.Int32
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,13 +56,13 @@ func keyTypesZone(t *testing.T, before []map[string]any, after ...map[string]any
 			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": srv.URL, "jwks_uri": srv.URL + "/.well-known/jwks.json"})
 		case "/.well-known/jwks.json":
 			fetches.Add(1)
-			_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
+			writeJWKS(w)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return srv, key, &fetches
+	return srv, &fetches
 }
 
 // akpKey is an ML-DSA-44 public key entry (RFC 9964). The pub bytes are filler:
@@ -172,6 +181,53 @@ func TestJWKSOAuthKeyring_InvalidEntryDoesNotShadowUsableKey(t *testing.T) {
 			assertRSAKey(t, got, key)
 			if got := fetches.Load(); got != 1 {
 				t.Fatalf("want 1 JWKS fetch, got %d", got)
+			}
+		})
+	}
+}
+
+func TestJWKSOAuthKeyring_CachesSetWithUndecodableEntry(t *testing.T) {
+	srv, key, fetches := keyTypesZone(t, []map[string]any{
+		{"kty": "RSA", "kid": "k0", "n": "x", "e": 65537},
+	})
+	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+	ctx := context.Background()
+	for range 2 {
+		got, err := k.Key(ctx, srv.URL, "k1")
+		if err != nil {
+			t.Fatalf("want the RSA key for k1, got %v", err)
+		}
+		assertRSAKey(t, got, key)
+	}
+	var notFound *JWKSKeyNotFoundError
+	if _, err := k.Key(ctx, srv.URL, "k0"); !errors.As(err, &notFound) {
+		t.Fatalf("want JWKSKeyNotFoundError for k0, got %T: %v", err, err)
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("want 1 JWKS fetch, got %d", got)
+	}
+}
+
+func TestJWKSOAuthKeyring_InvalidJWKSEnvelopeIsFetchError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"invalid JSON", `{"keys":[}`},
+		{"array body", `[]`},
+		{"null body", `null`},
+		{"missing keys", `{}`},
+		{"null keys", `{"keys":null}`},
+		{"object keys", `{"keys":{}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := jwksBodyZone(t, func(w http.ResponseWriter) {
+				_, _ = io.WriteString(w, tc.body)
+			})
+			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+			var fetchErr *JWKSFetchError
+			if _, err := k.Key(context.Background(), srv.URL, "k1"); !errors.As(err, &fetchErr) {
+				t.Fatalf("want JWKSFetchError, got %T: %v", err, err)
 			}
 		})
 	}
