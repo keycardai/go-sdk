@@ -216,8 +216,6 @@ func TestJWKSOAuthKeyring_InvalidJWKSEnvelopeIsFetchError(t *testing.T) {
 		{"invalid JSON", `{"keys":[}`},
 		{"array body", `[]`},
 		{"null body", `null`},
-		{"missing keys", `{}`},
-		{"null keys", `{"keys":null}`},
 		{"object keys", `{"keys":{}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,6 +226,32 @@ func TestJWKSOAuthKeyring_InvalidJWKSEnvelopeIsFetchError(t *testing.T) {
 			var fetchErr *JWKSFetchError
 			if _, err := k.Key(context.Background(), srv.URL, "k1"); !errors.As(err, &fetchErr) {
 				t.Fatalf("want JWKSFetchError, got %T: %v", err, err)
+			}
+		})
+	}
+}
+
+func TestJWKSOAuthKeyring_CachesEmptySetsWithNullOrMissingKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"missing keys", `{}`},
+		{"null keys", `{"keys":null}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, fetches := jwksBodyZone(t, func(w http.ResponseWriter) {
+				_, _ = io.WriteString(w, tc.body)
+			})
+			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+			for _, kid := range []string{"k1", "k2"} {
+				var notFound *JWKSKeyNotFoundError
+				if _, err := k.Key(context.Background(), srv.URL, kid); !errors.As(err, &notFound) {
+					t.Fatalf("want JWKSKeyNotFoundError for %s, got %T: %v", kid, err, err)
+				}
+			}
+			if got := fetches.Load(); got != 1 {
+				t.Fatalf("want 1 JWKS fetch, got %d", got)
 			}
 		})
 	}

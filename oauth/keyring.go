@@ -520,14 +520,14 @@ func assertSameOrigin(issuer, jwksURI string) error {
 // JWKS JSON structures
 
 func decodeJWKS(data []byte) ([]jwkJSON, error) {
-	var set struct {
+	var set *struct {
 		Keys []json.RawMessage `json:"keys"`
 	}
 	if err := json.Unmarshal(data, &set); err != nil {
 		return nil, err
 	}
-	if set.Keys == nil {
-		return nil, fmt.Errorf("JWKS keys must be an array")
+	if set == nil {
+		return nil, fmt.Errorf("JWKS must be an object")
 	}
 	keys := make([]jwkJSON, 0, len(set.Keys))
 	for _, raw := range set.Keys {
