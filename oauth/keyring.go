@@ -579,9 +579,15 @@ func importRSAJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 	}
 
 	n := new(big.Int).SetBytes(nBytes)
-	e := int(new(big.Int).SetBytes(eBytes).Int64())
+	if n.Sign() <= 0 {
+		return nil, fmt.Errorf("invalid RSA modulus")
+	}
+	e := new(big.Int).SetBytes(eBytes)
+	if e.BitLen() > 31 || e.Int64() < 2 {
+		return nil, fmt.Errorf("invalid RSA exponent")
+	}
 
-	return &rsa.PublicKey{N: n, E: e}, nil
+	return &rsa.PublicKey{N: n, E: int(e.Int64())}, nil
 }
 
 func importECJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
@@ -606,8 +612,13 @@ func importECJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 		return nil, fmt.Errorf("unsupported EC curve %q", jwk.Crv)
 	}
 
-	x := new(big.Int).SetBytes(xBytes)
-	y := new(big.Int).SetBytes(yBytes)
-
-	return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}, nil
+	size := (curve.Params().BitSize + 7) / 8
+	if len(xBytes) != size || len(yBytes) != size {
+		return nil, fmt.Errorf("invalid EC coordinate size")
+	}
+	point := make([]byte, 1+2*size)
+	point[0] = 4
+	copy(point[1:], xBytes)
+	copy(point[1+size:], yBytes)
+	return ecdsa.ParseUncompressedPublicKey(curve, point)
 }

@@ -138,3 +138,41 @@ func TestJWKSOAuthKeyring_UnusableEntryDoesNotShadowUsableKey(t *testing.T) {
 		t.Fatalf("want 1 JWKS fetch, got %d", got)
 	}
 }
+
+func TestJWKSOAuthKeyring_InvalidEntryDoesNotShadowUsableKey(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := Base64URLEncode(rsaKey.N.Bytes())
+	coordinate := make([]byte, 32)
+	coordinate[31] = 1
+	offCurve := Base64URLEncode(coordinate)
+	for _, tc := range []struct {
+		name  string
+		entry map[string]any
+	}{
+		{"zero RSA modulus", map[string]any{"kty": "RSA", "kid": "k1", "n": "AA", "e": "AQAB"}},
+		{"zero RSA exponent", map[string]any{"kty": "RSA", "kid": "k1", "n": n, "e": "AA"}},
+		{"RSA exponent one", map[string]any{"kty": "RSA", "kid": "k1", "n": n, "e": "AQ"}},
+		{"RSA exponent too large", map[string]any{"kty": "RSA", "kid": "k1", "n": n, "e": "gAAAAQ"}},
+		{"RSA exponent overflow", map[string]any{"kty": "RSA", "kid": "k1", "n": n, "e": "AQAAAAAAAQAB"}},
+		{"off-curve EC point", map[string]any{"kty": "EC", "kid": "k1", "crv": "P-256", "x": offCurve, "y": offCurve}},
+		{"missing EC coordinates", map[string]any{"kty": "EC", "kid": "k1", "crv": "P-256"}},
+		{"short EC coordinate", map[string]any{"kty": "EC", "kid": "k1", "crv": "P-256",
+			"x": "VUOJSvPQDtfXQKvb11yWsGh3t4fbX3Dup4uQqNfACg", "y": "u0yFo9jqKe-q-iRAaRLdhNWxTcMr9lbvbGvVil2UP5I"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, key, fetches := keyTypesZone(t, []map[string]any{tc.entry})
+			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+			got, err := k.Key(context.Background(), srv.URL, "k1")
+			if err != nil {
+				t.Fatalf("want the RSA key for k1, got %v", err)
+			}
+			assertRSAKey(t, got, key)
+			if got := fetches.Load(); got != 1 {
+				t.Fatalf("want 1 JWKS fetch, got %d", got)
+			}
+		})
+	}
+}
