@@ -17,11 +17,12 @@ import (
 // its own /authorize and /token, and records the last token-endpoint request.
 type authServer struct {
 	*httptest.Server
-	lastForm     url.Values
-	lastAuthUser string // HTTP Basic username, if any
-	lastAuthOK   bool
-	tokenStatus  int
-	tokenBody    string
+	lastForm       url.Values
+	lastAuthUser   string // HTTP Basic username, if any
+	lastAuthOK     bool
+	tokenStatus    int
+	tokenBody      string
+	authorizeQuery string
 }
 
 func newAuthServer() *authServer {
@@ -31,7 +32,7 @@ func newAuthServer() *authServer {
 	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"issuer":                 as.URL,
-			"authorization_endpoint": as.URL + "/authorize",
+			"authorization_endpoint": as.URL + "/authorize" + as.authorizeQuery,
 			"token_endpoint":         as.URL + "/token",
 		})
 	})
