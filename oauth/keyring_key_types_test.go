@@ -6,9 +6,11 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -21,29 +23,37 @@ import (
 // followed by extra, unusable entries.
 func mixedKeyZone(t *testing.T, extra ...map[string]any) (*httptest.Server, *rsa.PrivateKey) {
 	t.Helper()
+	srv, key, _ := keyTypesZone(t, nil, extra...)
+	return srv, key
+}
+
+func keyTypesZone(t *testing.T, before []map[string]any, after ...map[string]any) (*httptest.Server, *rsa.PrivateKey, *atomic.Int32) {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := []map[string]any{{
+	keys := append(before, map[string]any{
 		"kty": "RSA", "kid": "k1", "alg": "RS256", "use": "sig",
 		"n": Base64URLEncode(key.PublicKey.N.Bytes()),
 		"e": Base64URLEncode(big.NewInt(int64(key.PublicKey.E)).Bytes()),
-	}}
-	keys = append(keys, extra...)
+	})
+	keys = append(keys, after...)
+	var fetches atomic.Int32
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/.well-known/oauth-authorization-server":
 			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": srv.URL, "jwks_uri": srv.URL + "/.well-known/jwks.json"})
 		case "/.well-known/jwks.json":
+			fetches.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return srv, key
+	return srv, key, &fetches
 }
 
 // akpKey is an ML-DSA-44 public key entry (RFC 9964). The pub bytes are filler:
@@ -109,5 +119,22 @@ func TestJWKSOAuthKeyring_UnusableEntriesAreSkipped(t *testing.T) {
 		if _, err := k.Key(context.Background(), srv.URL, kid); !errors.As(err, &notFound) {
 			t.Errorf("kid %s: want JWKSKeyNotFoundError, got %T: %v", kid, err, err)
 		}
+	}
+}
+
+// Spec row 23a: an AKP entry listed before an RSA key with the same kid does
+// not shadow the RSA key, which resolves with one JWKS fetch.
+func TestJWKSOAuthKeyring_UnusableEntryDoesNotShadowUsableKey(t *testing.T) {
+	akp := maps.Clone(akpKey)
+	akp["kid"] = "k1"
+	srv, key, fetches := keyTypesZone(t, []map[string]any{akp})
+	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+	got, err := k.Key(context.Background(), srv.URL, "k1")
+	if err != nil {
+		t.Fatalf("want the RSA key for k1, got %v", err)
+	}
+	assertRSAKey(t, got, key)
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("want 1 JWKS fetch, got %d", got)
 	}
 }
