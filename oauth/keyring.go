@@ -539,9 +539,15 @@ type jwkJSON struct {
 	Y   string `json:"y,omitempty"`
 }
 
+// findKey returns the first entry for kid that imports. Entries the SDK can't
+// use (an unsupported kty, a malformed key) are skipped, so a kid that names only
+// such entries is not found.
 func findKey(keys []jwkJSON, kid string) (*jwkJSON, error) {
 	for i := range keys {
-		if keys[i].KID == kid {
+		if keys[i].KID != kid {
+			continue
+		}
+		if _, err := importJWK(&keys[i]); err == nil {
 			return &keys[i], nil
 		}
 	}
@@ -560,6 +566,9 @@ func importJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 }
 
 func importRSAJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
+	if jwk.N == "" || jwk.E == "" {
+		return nil, fmt.Errorf("RSA key missing n or e")
+	}
 	nBytes, err := Base64URLDecode(jwk.N)
 	if err != nil {
 		return nil, fmt.Errorf("decoding RSA modulus: %w", err)

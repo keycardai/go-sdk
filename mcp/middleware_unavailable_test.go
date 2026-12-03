@@ -147,6 +147,37 @@ func TestRequireBearerAuth_UnknownKidIs401(t *testing.T) {
 	}
 }
 
+// Spec jwks-caching row 22: a token whose kid names only an ML-DSA ("AKP") key
+// in the zone's key set is an invalid token, not a key-fetch failure.
+func TestRequireBearerAuth_KidNamingAKPKeyIs401(t *testing.T) {
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	z := newJWKSZone(t)
+	z.jwks = func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{
+			{
+				"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "kid-rsa",
+				"n": base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
+				"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
+			},
+			// The token is signed under kid-1, which names only this entry.
+			{"kty": "AKP", "alg": "ML-DSA-44", "kid": "kid-1", "pub": base64.RawURLEncoding.EncodeToString(make([]byte, 1312))},
+		}})
+	}
+	handler, ran := unavailableHandler(t, z)
+
+	rec := serve(handler, zoneToken(t, key, z.srv.URL))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status: got %d, want 401 (body %q)", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); !strings.Contains(got, `error="invalid_token"`) {
+		t.Errorf("challenge: got %q", got)
+	}
+	if *ran {
+		t.Error("downstream handler must not run")
+	}
+}
+
 func TestRequireBearerAuth_BadSignatureAgainstLoadedKeysIs401(t *testing.T) {
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
 	other, _ := rsa.GenerateKey(rand.Reader, 2048)
