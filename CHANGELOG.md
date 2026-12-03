@@ -1,3 +1,8 @@
+## v0.48.1 (2026-12-03)
+- fix(oauth): skip JWKS entries the keyring cannot use (SDK-190) (#114)
+- test(oauth): cover offline-access conformance (#113)
+- ci(spiffe): release a sub-module on any breaking commit (#112)
+
 ## v0.48.0 (2026-12-02)
 
 ### BREAKING CHANGE
