@@ -380,8 +380,8 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI,
 			}, started)
 		}
 
-		var jwkSet jwkSetJSON
-		if err := json.Unmarshal(data, &jwkSet); err != nil {
+		keys, err := decodeJWKS(data)
+		if err != nil {
 			return nil, &JWKSFetchError{
 				Message: fmt.Sprintf("decoding JWKS from %q", jwksURI), Err: err,
 			}
@@ -391,10 +391,10 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI,
 		k.mu.Lock()
 		if k.generation == started {
 			delete(k.jwksRetry, jwksURI)
-			k.jwksCache[jwksURI] = &jwksSetEntry{keys: jwkSet.Keys, fetchedAt: now, expiresAt: now.Add(k.cfg.keyTTL)}
+			k.jwksCache[jwksURI] = &jwksSetEntry{keys: keys, fetchedAt: now, expiresAt: now.Add(k.cfg.keyTTL)}
 		}
 		k.mu.Unlock()
-		return jwkSet.Keys, nil
+		return keys, nil
 	})
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
@@ -519,8 +519,24 @@ func assertSameOrigin(issuer, jwksURI string) error {
 
 // JWKS JSON structures
 
-type jwkSetJSON struct {
-	Keys []jwkJSON `json:"keys"`
+func decodeJWKS(data []byte) ([]jwkJSON, error) {
+	var set *struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := json.Unmarshal(data, &set); err != nil {
+		return nil, err
+	}
+	if set == nil {
+		return nil, fmt.Errorf("JWKS must be an object")
+	}
+	keys := make([]jwkJSON, 0, len(set.Keys))
+	for _, raw := range set.Keys {
+		var key *jwkJSON
+		if err := json.Unmarshal(raw, &key); err == nil && key != nil {
+			keys = append(keys, *key)
+		}
+	}
+	return keys, nil
 }
 
 type jwkJSON struct {
@@ -539,9 +555,15 @@ type jwkJSON struct {
 	Y   string `json:"y,omitempty"`
 }
 
+// findKey returns the first entry for kid that imports. Entries the SDK can't
+// use (an unsupported kty, a malformed key) are skipped, so a kid that names only
+// such entries is not found.
 func findKey(keys []jwkJSON, kid string) (*jwkJSON, error) {
 	for i := range keys {
-		if keys[i].KID == kid {
+		if keys[i].KID != kid {
+			continue
+		}
+		if _, err := importJWK(&keys[i]); err == nil {
 			return &keys[i], nil
 		}
 	}
@@ -560,6 +582,9 @@ func importJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 }
 
 func importRSAJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
+	if jwk.N == "" || jwk.E == "" {
+		return nil, fmt.Errorf("RSA key missing n or e")
+	}
 	nBytes, err := Base64URLDecode(jwk.N)
 	if err != nil {
 		return nil, fmt.Errorf("decoding RSA modulus: %w", err)
@@ -570,9 +595,15 @@ func importRSAJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 	}
 
 	n := new(big.Int).SetBytes(nBytes)
-	e := int(new(big.Int).SetBytes(eBytes).Int64())
+	if n.Sign() <= 0 {
+		return nil, fmt.Errorf("invalid RSA modulus")
+	}
+	e := new(big.Int).SetBytes(eBytes)
+	if e.BitLen() > 31 || e.Int64() < 2 {
+		return nil, fmt.Errorf("invalid RSA exponent")
+	}
 
-	return &rsa.PublicKey{N: n, E: e}, nil
+	return &rsa.PublicKey{N: n, E: int(e.Int64())}, nil
 }
 
 func importECJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
@@ -597,8 +628,13 @@ func importECJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 		return nil, fmt.Errorf("unsupported EC curve %q", jwk.Crv)
 	}
 
-	x := new(big.Int).SetBytes(xBytes)
-	y := new(big.Int).SetBytes(yBytes)
-
-	return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}, nil
+	size := (curve.Params().BitSize + 7) / 8
+	if len(xBytes) != size || len(yBytes) != size {
+		return nil, fmt.Errorf("invalid EC coordinate size")
+	}
+	point := make([]byte, 1+2*size)
+	point[0] = 4
+	copy(point[1:], xBytes)
+	copy(point[1+size:], yBytes)
+	return ecdsa.ParseUncompressedPublicKey(curve, point)
 }
