@@ -6,9 +6,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
+	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -378,13 +378,25 @@ func (v *JWTVerifier) HasAudienceRestriction() bool {
 // kid) run on the unverified payload before key resolution, so an untrusted issuer
 // never triggers a key lookup or network I/O.
 func (v *JWTVerifier) Verify(ctx context.Context, tokenString string) (*JWTClaims, error) {
-	// 1. Structure: parse without verification to read the header and payload.
-	parser := jwt.NewParser(jwt.WithoutClaimsValidation())
-	token, parts, err := parser.ParseUnverified(tokenString, jwt.MapClaims{})
+	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (any, error) {
+		return v.verificationKey(ctx, token)
+	}, jwt.WithValidMethods(v.algorithms), jwt.WithLeeway(v.leeway), jwt.WithTimeFunc(v.now))
 	if err != nil {
-		return nil, &InvalidTokenError{Message: fmt.Sprintf("malformed JWT: %v", err)}
+		var invalid *InvalidTokenError
+		if errors.As(err, &invalid) {
+			return nil, invalid
+		}
+		return nil, &InvalidTokenError{Message: "JWT verification failed", Err: err}
 	}
 
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return nil, &InvalidTokenError{Message: "invalid JWT claims"}
+	}
+	return jwtClaimsFromMap(claims), nil
+}
+
+func (v *JWTVerifier) verificationKey(ctx context.Context, token *jwt.Token) (crypto.PublicKey, error) {
 	mapClaims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
 		return nil, &InvalidTokenError{Message: "invalid JWT claims"}
@@ -441,20 +453,12 @@ func (v *JWTVerifier) Verify(ctx context.Context, tokenString string) (*JWTClaim
 		return nil, &InvalidTokenError{Message: "failed to resolve key", Err: err}
 	}
 
-	// 9. Bind the key to the header algorithm and check the signature.
+	// 9. Bind the key and signature method to the header algorithm.
 	if publicKeyAlgorithm(publicKey) != alg {
 		return nil, &InvalidTokenError{Message: "JWT algorithm does not match the verification key"}
 	}
-	if err := method.Verify(strings.Join(parts[:2], "."), token.Signature, publicKey); err != nil {
-		return nil, &InvalidTokenError{Message: "JWT verification failed", Err: err}
-	}
-
-	validator := jwt.NewValidator(jwt.WithLeeway(v.leeway), jwt.WithTimeFunc(v.now))
-	if err := validator.Validate(mapClaims); err != nil {
-		return nil, &InvalidTokenError{Message: "JWT verification failed", Err: err}
-	}
-
-	return jwtClaimsFromMap(mapClaims), nil
+	token.Method = method
+	return publicKey, nil
 }
 
 // stringInSlice reports whether v is present in set.
