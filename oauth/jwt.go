@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rsa"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -242,11 +244,31 @@ func (s *JWTSigner) Sign(ctx context.Context, claims JWTClaims) (string, error) 
 	return signed, nil
 }
 
-// supportedVerifyAlgorithms is the set of signing algorithms the verifier implements.
-// Construction rejects any configured algorithm outside this set (and "none" always).
-var supportedVerifyAlgorithms = map[string]bool{
-	"RS256": true,
-	"ES256": true,
+func verificationMethod(alg string) jwt.SigningMethod {
+	switch alg {
+	case "RS256":
+		return jwt.SigningMethodRS256
+	case "ES256":
+		return jwt.SigningMethodES256
+	default:
+		return mlDSAMethod(alg)
+	}
+}
+
+func publicKeyAlgorithm(key crypto.PublicKey) string {
+	switch key := key.(type) {
+	case *rsa.PublicKey:
+		if key != nil {
+			return "RS256"
+		}
+	case *ecdsa.PublicKey:
+		if key != nil && key.Curve == elliptic.P256() {
+			return "ES256"
+		}
+	default:
+		return mlDSAKeyAlgorithm(key)
+	}
+	return ""
 }
 
 // jwtVerifierConfig holds the optional verifier settings applied via JWTVerifierOption.
@@ -301,6 +323,7 @@ type JWTVerifier struct {
 	audiences  []string
 	algorithms []string
 	leeway     time.Duration
+	now        func() time.Time
 }
 
 // NewJWTVerifier creates a JWTVerifier that trusts tokens issued by one of issuers.
@@ -320,7 +343,7 @@ func NewJWTVerifier(keyring OAuthKeyring, issuers []string, opts ...JWTVerifierO
 	}
 
 	for _, alg := range cfg.algorithms {
-		if alg == "none" || !supportedVerifyAlgorithms[alg] {
+		if verificationMethod(alg) == nil {
 			return nil, &ConfigurationError{Message: fmt.Sprintf("unsupported JWT algorithm %q", alg)}
 		}
 	}
@@ -341,6 +364,7 @@ func NewJWTVerifier(keyring OAuthKeyring, issuers []string, opts ...JWTVerifierO
 		audiences:  cfg.audiences,
 		algorithms: cfg.algorithms,
 		leeway:     cfg.leeway,
+		now:        time.Now,
 	}, nil
 }
 
@@ -356,7 +380,7 @@ func (v *JWTVerifier) HasAudienceRestriction() bool {
 func (v *JWTVerifier) Verify(ctx context.Context, tokenString string) (*JWTClaims, error) {
 	// 1. Structure: parse without verification to read the header and payload.
 	parser := jwt.NewParser(jwt.WithoutClaimsValidation())
-	token, _, err := parser.ParseUnverified(tokenString, jwt.MapClaims{})
+	token, parts, err := parser.ParseUnverified(tokenString, jwt.MapClaims{})
 	if err != nil {
 		return nil, &InvalidTokenError{Message: fmt.Sprintf("malformed JWT: %v", err)}
 	}
@@ -368,7 +392,8 @@ func (v *JWTVerifier) Verify(ctx context.Context, tokenString string) (*JWTClaim
 
 	// 2. Algorithm: present, not "none", and within the allowlist.
 	alg, _ := token.Header["alg"].(string)
-	if alg == "" || alg == "none" || !stringInSlice(v.algorithms, alg) {
+	method := verificationMethod(alg)
+	if method == nil || !stringInSlice(v.algorithms, alg) {
 		return nil, &InvalidTokenError{Message: fmt.Sprintf("disallowed JWT algorithm %q", alg)}
 	}
 
@@ -410,26 +435,26 @@ func (v *JWTVerifier) Verify(ctx context.Context, tokenString string) (*JWTClaim
 		return nil, &InvalidTokenError{Message: "JWT missing key id (kid) header"}
 	}
 
-	// 8. Key resolution for (iss, kid) through the verification keyring.
-	publicKey, err := v.keyring.Key(ctx, issuer, kid)
+	// 8. Key resolution for (iss, kid, alg) through the verification keyring.
+	publicKey, err := v.keyring.Key(ctx, issuer, kid, alg)
 	if err != nil {
 		return nil, &InvalidTokenError{Message: "failed to resolve key", Err: err}
 	}
 
-	// 5 + 9. Temporal (exp, nbf with leeway) and signature, with alg pinned to the allowlist.
-	verifiedToken, err := jwt.Parse(tokenString, func(_ *jwt.Token) (any, error) {
-		return publicKey, nil
-	}, jwt.WithValidMethods(v.algorithms), jwt.WithLeeway(v.leeway))
-	if err != nil {
-		return nil, &InvalidTokenError{Message: fmt.Sprintf("JWT verification failed: %v", err)}
+	// 9. Bind the key to the header algorithm and check the signature.
+	if publicKeyAlgorithm(publicKey) != alg {
+		return nil, &InvalidTokenError{Message: "JWT algorithm does not match the verification key"}
+	}
+	if err := method.Verify(strings.Join(parts[:2], "."), token.Signature, publicKey); err != nil {
+		return nil, &InvalidTokenError{Message: "JWT verification failed", Err: err}
 	}
 
-	verifiedClaims, ok := verifiedToken.Claims.(jwt.MapClaims)
-	if !ok {
-		return nil, &InvalidTokenError{Message: "invalid JWT claims"}
+	validator := jwt.NewValidator(jwt.WithLeeway(v.leeway), jwt.WithTimeFunc(v.now))
+	if err := validator.Validate(mapClaims); err != nil {
+		return nil, &InvalidTokenError{Message: "JWT verification failed", Err: err}
 	}
 
-	return jwtClaimsFromMap(verifiedClaims), nil
+	return jwtClaimsFromMap(mapClaims), nil
 }
 
 // stringInSlice reports whether v is present in set.

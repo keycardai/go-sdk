@@ -170,7 +170,7 @@ func TestJWKSOAuthKeyring_BoundedKeyCache(t *testing.T) {
 
 	kr := NewJWKSOAuthKeyring(WithMaxKeyCacheSize(3), WithKeyringHTTPClient(srv.Client()))
 	for _, kid := range []string{"k0", "k1", "k2", "k3", "k4", "k5"} {
-		if _, err := kr.Key(context.Background(), srv.URL, kid); err != nil {
+		if _, err := kr.Key(context.Background(), srv.URL, kid, "RS256"); err != nil {
 			t.Fatalf("resolving %s: %v", kid, err)
 		}
 	}
@@ -195,7 +195,7 @@ func TestJWKSOAuthKeyring_FetchError(t *testing.T) {
 	defer srv.Close()
 
 	kr := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	_, err := kr.Key(context.Background(), srv.URL, "k0")
+	_, err := kr.Key(context.Background(), srv.URL, "k0", "RS256")
 	var fetchErr *JWKSFetchError
 	if err == nil || !errors.As(err, &fetchErr) {
 		t.Fatalf("expected *JWKSFetchError, got %v", err)
@@ -207,7 +207,7 @@ func TestJWKSOAuthKeyring_KeyNotFoundTyped(t *testing.T) {
 	defer srv.Close()
 
 	kr := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	_, err := kr.Key(context.Background(), srv.URL, "absent-key")
+	_, err := kr.Key(context.Background(), srv.URL, "absent-key", "RS256")
 	var notFound *JWKSKeyNotFoundError
 	if err == nil || !errors.As(err, &notFound) {
 		t.Fatalf("expected *JWKSKeyNotFoundError, got %v", err)
@@ -225,7 +225,7 @@ func TestJWKSOAuthKeyring_UriValidationError(t *testing.T) {
 	defer srv.Close()
 
 	kr := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	_, err := kr.Key(context.Background(), srv.URL, "k0")
+	_, err := kr.Key(context.Background(), srv.URL, "k0", "RS256")
 	var valErr *JWKSUriValidationError
 	if err == nil || !errors.As(err, &valErr) {
 		t.Fatalf("expected *JWKSUriValidationError, got %v", err)

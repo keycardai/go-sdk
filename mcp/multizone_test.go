@@ -82,7 +82,7 @@ type multiZoneKeyring struct {
 	keys map[string]crypto.PublicKey
 }
 
-func (k *multiZoneKeyring) Key(_ context.Context, issuer, _ string) (crypto.PublicKey, error) {
+func (k *multiZoneKeyring) Key(_ context.Context, issuer, _, _ string) (crypto.PublicKey, error) {
 	if pub, ok := k.keys[issuer]; ok {
 		return pub, nil
 	}

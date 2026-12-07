@@ -274,7 +274,7 @@ func testResponseBodyLimitJWKS(t *testing.T, privateKey *rsa.PrivateKey, status 
 
 	kr := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 	kr.now = newFakeDeviceClock().Now
-	_, err := kr.Key(context.Background(), srv.URL, "k1")
+	_, err := kr.Key(context.Background(), srv.URL, "k1", "RS256")
 	var discErr *JWKSDiscoveryError
 	if !errors.As(err, &discErr) {
 		t.Fatalf("oversized discovery: want *JWKSDiscoveryError, got %T: %v", err, err)
@@ -287,7 +287,7 @@ func testResponseBodyLimitJWKS(t *testing.T, privateKey *rsa.PrivateKey, status 
 		t.Errorf("expected HTTP 200 in %v", err)
 	}
 
-	_, err = kr.Key(context.Background(), srv.URL, "k1")
+	_, err = kr.Key(context.Background(), srv.URL, "k1", "RS256")
 	var fetchErr *JWKSFetchError
 	if !errors.As(err, &fetchErr) {
 		t.Fatalf("oversized jwks: want *JWKSFetchError, got %T: %v", err, err)
@@ -302,7 +302,7 @@ func testResponseBodyLimitJWKS(t *testing.T, privateKey *rsa.PrivateKey, status 
 		t.Errorf("expected HTTP %d in %v", status, err)
 	}
 
-	key, err := kr.Key(context.Background(), srv.URL, "k1")
+	key, err := kr.Key(context.Background(), srv.URL, "k1", "RS256")
 	if err != nil || key == nil {
 		t.Errorf("immediate key lookup = (%v, %v), want a key", key, err)
 	}

@@ -3,7 +3,7 @@
 // This package has no MCP dependency and can be used standalone. It provides:
 //
 //   - JWT signing and verification ([JWTSigner], [JWTVerifier])
-//   - JWKS key discovery with two-level caching ([JWKSOAuthKeyring])
+//   - JWKS key discovery and algorithm-bound key resolution ([JWKSOAuthKeyring])
 //   - RFC 8693 token exchange ([TokenExchangeClient])
 //   - RFC 8628 device authorization grant ([DeviceAuthorizationClient])
 //   - Refresh token redemption ([RefreshAuthorization])

@@ -81,8 +81,8 @@ func TestKeyringMetadataRetry(t *testing.T) {
 			if test.throttle {
 				kid = "first"
 			}
-			_, first := keyring.Key(context.Background(), srv.URL, kid)
-			_, gated := keyring.Key(context.Background(), srv.URL, "key")
+			_, first := keyring.Key(context.Background(), srv.URL, kid, "RS256")
+			_, gated := keyring.Key(context.Background(), srv.URL, "key", "RS256")
 			var transient interface{ Retryable() bool }
 			if !errors.As(first, &transient) || !transient.Retryable() || first != gated || requests.Load() != 1 {
 				t.Fatalf("expected shared typed failure, got %v then %v (%d requests)", first, gated, requests.Load())
@@ -92,7 +92,7 @@ func TestKeyringMetadataRetry(t *testing.T) {
 				delay = time.Minute
 			}
 			clock.advance(delay)
-			if _, err := keyring.Key(context.Background(), srv.URL, "key"); err != nil || requests.Load() != 2 {
+			if _, err := keyring.Key(context.Background(), srv.URL, "key", "RS256"); err != nil || requests.Load() != 2 {
 				t.Fatalf("recovery: %v (%d requests)", err, requests.Load())
 			}
 		})
@@ -128,8 +128,8 @@ func TestMetadataRetryHTTP2StreamReset(t *testing.T) {
 
 	keyring := NewJWKSOAuthKeyring(WithKeyringHTTPClient(server.Client()))
 	keyring.now = newFakeDeviceClock().Now
-	_, first := keyring.Key(context.Background(), server.URL, "key")
-	_, gated := keyring.Key(context.Background(), server.URL, "key")
+	_, first := keyring.Key(context.Background(), server.URL, "key", "RS256")
+	_, gated := keyring.Key(context.Background(), server.URL, "key", "RS256")
 	if first == nil || !strings.Contains(first.Error(), "INTERNAL_ERROR") {
 		t.Fatalf("expected HTTP/2 INTERNAL_ERROR, got %v", first)
 	}

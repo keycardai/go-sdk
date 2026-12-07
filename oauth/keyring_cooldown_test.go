@@ -51,12 +51,12 @@ func TestJWKSOAuthKeyring_UnknownKidsWithinCooldownCauseOneFetch(t *testing.T) {
 	var fetches atomic.Int32
 	srv := cooldownZone(t, &kids, &fetches)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	if _, err := k.Key(context.Background(), srv.URL, "k1"); err != nil {
+	if _, err := k.Key(context.Background(), srv.URL, "k1", "RS256"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 5; i++ {
 		var notFound *JWKSKeyNotFoundError
-		if _, err := k.Key(context.Background(), srv.URL, "forged-"+string(rune('a'+i))); !errors.As(err, &notFound) {
+		if _, err := k.Key(context.Background(), srv.URL, "forged-"+string(rune('a'+i)), "RS256"); !errors.As(err, &notFound) {
 			t.Fatalf("want JWKSKeyNotFoundError, got %v", err)
 		}
 	}
@@ -72,7 +72,7 @@ func TestJWKSOAuthKeyring_KidInCachedSetNeedsNoFetch(t *testing.T) {
 	srv := cooldownZone(t, &kids, &fetches)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 	for _, kid := range []string{"k1", "k2"} {
-		if _, err := k.Key(context.Background(), srv.URL, kid); err != nil {
+		if _, err := k.Key(context.Background(), srv.URL, kid, "RS256"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -87,15 +87,15 @@ func TestJWKSOAuthKeyring_RotatedInKidFoundAfterCooldown(t *testing.T) {
 	var fetches atomic.Int32
 	srv := cooldownZone(t, &kids, &fetches)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()), WithJWKSRefetchCooldown(50*time.Millisecond))
-	if _, err := k.Key(context.Background(), srv.URL, "k1"); err != nil {
+	if _, err := k.Key(context.Background(), srv.URL, "k1", "RS256"); err != nil {
 		t.Fatal(err)
 	}
 	kids.Store([]string{"k1", "rotated"})
-	if _, err := k.Key(context.Background(), srv.URL, "rotated"); err == nil {
+	if _, err := k.Key(context.Background(), srv.URL, "rotated", "RS256"); err == nil {
 		t.Fatal("want key-not-found inside the cooldown")
 	}
 	time.Sleep(60 * time.Millisecond)
-	if _, err := k.Key(context.Background(), srv.URL, "rotated"); err != nil {
+	if _, err := k.Key(context.Background(), srv.URL, "rotated", "RS256"); err != nil {
 		t.Fatalf("want the rotated key after the cooldown, got %v", err)
 	}
 	if got := fetches.Load(); got != 2 {
@@ -117,51 +117,7 @@ func (c jwksWaitingContext) Done() <-chan struct{} {
 // Spec row 17: concurrent lookups for different kids share a single JWKS fetch.
 func TestJWKSOAuthKeyring_ConcurrentMissesForDifferentKidsShareOneFetch(t *testing.T) {
 	t.Run("cold cache", func(t *testing.T) {
-		var kids atomic.Value
-		requestedKids := []string{"a", "b", "c", "d"}
-		kids.Store(requestedKids)
-		var fetches atomic.Int32
-		srv := cooldownZone(t, &kids, &fetches)
-		releaseFetch := make(chan struct{})
-		release := sync.OnceFunc(func() { close(releaseFetch) })
-		defer release()
-		client := &http.Client{Transport: metadataTestTransport(func(req *http.Request) (*http.Response, error) {
-			if req.URL.Path == "/.well-known/jwks.json" {
-				<-releaseFetch
-			}
-			return srv.Client().Transport.RoundTrip(req)
-		})}
-		k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(client))
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := k.resolveJWKSURI(ctx, srv.URL, 0); err != nil {
-			t.Fatal(err)
-		}
-
-		waiting := make(chan struct{}, len(requestedKids))
-		results := make(chan error, len(requestedKids))
-		for _, kid := range requestedKids {
-			go func() {
-				_, err := k.Key(jwksWaitingContext{ctx, waiting}, srv.URL, kid)
-				results <- err
-			}()
-		}
-		for range requestedKids {
-			select {
-			case <-waiting:
-			case <-ctx.Done():
-				t.Fatal("lookups did not join the JWKS flight")
-			}
-		}
-		release()
-		for range requestedKids {
-			if err := <-results; err != nil {
-				t.Error(err)
-			}
-		}
-		if got := fetches.Load(); got != 1 {
-			t.Fatalf("want 1 shared JWKS fetch, got %d", got)
-		}
+		testConcurrentJWKSLookups(t, []string{"a", "b", "c", "d"})
 	})
 
 	t.Run("one caller paused after a cache miss", func(t *testing.T) {
@@ -170,6 +126,59 @@ func TestJWKSOAuthKeyring_ConcurrentMissesForDifferentKidsShareOneFetch(t *testi
 	t.Run("one caller paused with cooldown disabled", func(t *testing.T) {
 		testJWKSRefreshDuringCacheMiss(t, 0, []string{"b"}, 2)
 	})
+}
+
+// Spec jwks-caching row 9: concurrent lookups for the same issuer, kid, and alg share one fetch.
+func TestJWKSOAuthKeyring_ConcurrentLookupsForSameKey(t *testing.T) {
+	testConcurrentJWKSLookups(t, []string{"a", "a", "a", "a"})
+}
+
+func testConcurrentJWKSLookups(t *testing.T, requestedKids []string) {
+	t.Helper()
+	var kids atomic.Value
+	kids.Store(requestedKids)
+	var fetches atomic.Int32
+	srv := cooldownZone(t, &kids, &fetches)
+	releaseFetch := make(chan struct{})
+	release := sync.OnceFunc(func() { close(releaseFetch) })
+	defer release()
+	client := &http.Client{Transport: metadataTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/.well-known/jwks.json" {
+			<-releaseFetch
+		}
+		return srv.Client().Transport.RoundTrip(req)
+	})}
+	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(client))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := k.resolveJWKSURI(ctx, srv.URL, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	waiting := make(chan struct{}, len(requestedKids))
+	results := make(chan error, len(requestedKids))
+	for _, kid := range requestedKids {
+		go func() {
+			_, err := k.Key(jwksWaitingContext{ctx, waiting}, srv.URL, kid, "RS256")
+			results <- err
+		}()
+	}
+	for range requestedKids {
+		select {
+		case <-waiting:
+		case <-ctx.Done():
+			t.Fatal("lookups did not join the JWKS flight")
+		}
+	}
+	release()
+	for range requestedKids {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("want 1 shared JWKS fetch, got %d", got)
+	}
 }
 
 func testJWKSRefreshDuringCacheMiss(t *testing.T, cooldown time.Duration, firstRefreshKids []string, wantRefreshes int32) {
@@ -183,7 +192,7 @@ func testJWKSRefreshDuringCacheMiss(t *testing.T, cooldown time.Duration, firstR
 	k.now = clock.Now
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := k.Key(ctx, srv.URL, "old"); err != nil {
+	if _, err := k.Key(ctx, srv.URL, "old", "RS256"); err != nil {
 		t.Fatal(err)
 	}
 	kids.Store(firstRefreshKids)
@@ -210,7 +219,7 @@ func testJWKSRefreshDuringCacheMiss(t *testing.T, cooldown time.Duration, firstR
 	result := make(chan error, 1)
 	go func() {
 		uri := srv.URL + "/.well-known/jwks.json"
-		_, err := k.resolveKey(ctx, srv.URL, "a", uri, srv.URL+"::a", 0)
+		_, err := k.resolveKey(ctx, uri, verificationKeyID{srv.URL, "a", "RS256"}, 0)
 		result <- err
 	}()
 	select {
@@ -218,7 +227,7 @@ func testJWKSRefreshDuringCacheMiss(t *testing.T, cooldown time.Duration, firstR
 	case <-ctx.Done():
 		t.Fatal("first lookup did not reach the cooldown check")
 	}
-	if _, err := k.Key(ctx, srv.URL, "b"); err != nil {
+	if _, err := k.Key(ctx, srv.URL, "b", "RS256"); err != nil {
 		t.Fatal(err)
 	}
 	// If the first refresh lacked "a", it is now available on the endpoint.
@@ -238,12 +247,12 @@ func TestJWKSOAuthKeyring_InvalidateDropsKeySet(t *testing.T) {
 	var fetches atomic.Int32
 	srv := cooldownZone(t, &kids, &fetches)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	if _, err := k.Key(context.Background(), srv.URL, "k1"); err != nil {
+	if _, err := k.Key(context.Background(), srv.URL, "k1", "RS256"); err != nil {
 		t.Fatal(err)
 	}
 	k.Invalidate(srv.URL, "k1")
 	kids.Store([]string{"rotated"})
-	if _, err := k.Key(context.Background(), srv.URL, "rotated"); err != nil {
+	if _, err := k.Key(context.Background(), srv.URL, "rotated", "RS256"); err != nil {
 		t.Fatalf("want a fetch after invalidate, got %v", err)
 	}
 }
@@ -254,11 +263,11 @@ func TestJWKSOAuthKeyring_CooldownZeroFetchesOnEveryMiss(t *testing.T) {
 	var fetches atomic.Int32
 	srv := cooldownZone(t, &kids, &fetches)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()), WithJWKSRefetchCooldown(0))
-	if _, err := k.Key(context.Background(), srv.URL, "k1"); err != nil {
+	if _, err := k.Key(context.Background(), srv.URL, "k1", "RS256"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {
-		_, _ = k.Key(context.Background(), srv.URL, "forged")
+		_, _ = k.Key(context.Background(), srv.URL, "forged", "RS256")
 	}
 	if got := fetches.Load(); got != 4 {
 		t.Fatalf("want 4 JWKS fetches with cooldown 0, got %d", got)

@@ -39,7 +39,7 @@ type pubKeyring struct {
 	pub crypto.PublicKey
 }
 
-func (k *pubKeyring) Key(_ context.Context, _, _ string) (crypto.PublicKey, error) {
+func (k *pubKeyring) Key(_ context.Context, _, _, _ string) (crypto.PublicKey, error) {
 	return k.pub, nil
 }
 
