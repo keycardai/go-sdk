@@ -558,10 +558,10 @@ func decodeJWKS(data []byte) (jwksKeys, error) {
 }
 
 type jwkJSON struct {
-	Kty string          `json:"kty"`
-	Alg json.RawMessage `json:"alg,omitempty"`
-	Use string          `json:"use,omitempty"`
-	KID string          `json:"kid,omitempty"`
+	Kty string           `json:"kty"`
+	Alg *json.RawMessage `json:"alg,omitempty"`
+	Use string           `json:"use,omitempty"`
+	KID string           `json:"kid,omitempty"`
 
 	// RSA fields
 	N string `json:"n,omitempty"`
@@ -573,8 +573,8 @@ type jwkJSON struct {
 	Y   string `json:"y,omitempty"`
 
 	// AKP fields
-	Pub  string          `json:"pub,omitempty"`
-	Priv json.RawMessage `json:"priv,omitempty"`
+	Pub  string           `json:"pub,omitempty"`
+	Priv *json.RawMessage `json:"priv,omitempty"`
 }
 
 func importJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
@@ -583,8 +583,8 @@ func importJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 	}
 	var alg string
 	if jwk.Alg != nil {
-		if err := json.Unmarshal(jwk.Alg, &alg); err != nil || verificationMethod(alg) == nil {
-			return nil, fmt.Errorf("unsupported key algorithm %s", jwk.Alg)
+		if err := json.Unmarshal(*jwk.Alg, &alg); err != nil || verificationMethod(alg) == nil {
+			return nil, fmt.Errorf("unsupported key algorithm %s", *jwk.Alg)
 		}
 	}
 	var pub crypto.PublicKey

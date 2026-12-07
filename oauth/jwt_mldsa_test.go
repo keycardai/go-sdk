@@ -374,6 +374,26 @@ func TestJWKSOAuthKeyring_SkipsInvalidAKP(t *testing.T) {
 	}
 }
 
+func TestJWKSOAuthKeyring_AKPWithNullFields(t *testing.T) {
+	requireMLDSA(t)
+	f := loadMLDSAFixtures(t)
+	withNullPriv := maps.Clone(f.ML65.JWK)
+	withNullPriv["priv"] = nil
+	withNullAlg := maps.Clone(f.ML65.JWK)
+	withNullAlg["kid"] = "akp-null-alg"
+	withNullAlg["alg"] = nil
+	srv, _ := mixedKeyZone(t, withNullPriv, withNullAlg)
+	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+	got, err := k.Key(t.Context(), srv.URL, withNullPriv["kid"].(string), "ML-DSA-65")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alg := publicKeyAlgorithm(got); alg != "ML-DSA-65" {
+		t.Fatalf("key algorithm = %q, want ML-DSA-65", alg)
+	}
+	assertNoJWKSKey(t, k, srv.URL, "akp-null-alg", "ML-DSA-65")
+}
+
 func assertNoJWKSKey(t *testing.T, keyring OAuthKeyring, issuer, kid, alg string) {
 	t.Helper()
 	_, err := keyring.Key(t.Context(), issuer, kid, alg)

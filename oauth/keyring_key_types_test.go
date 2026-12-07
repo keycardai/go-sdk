@@ -140,6 +140,16 @@ func TestJWKSOAuthKeyring_UnusableEntryDoesNotShadowUsableKey(t *testing.T) {
 	}
 }
 
+func TestJWKSOAuthKeyring_RSAWithNullAlgorithm(t *testing.T) {
+	srv, _ := mixedKeyZone(t, map[string]any{
+		"kty": "RSA", "kid": "rsa-null-alg", "alg": nil, "n": "AQ", "e": "AQAB",
+	})
+	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+	if _, err := k.Key(t.Context(), srv.URL, "rsa-null-alg", "RS256"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestJWKSOAuthKeyring_InvalidEntryDoesNotShadowUsableKey(t *testing.T) {
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
