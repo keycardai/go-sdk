@@ -441,9 +441,13 @@ func (k *JWKSOAuthKeyring) recordRetry(states map[string]metadataRetry, key stri
 }
 
 func (k *JWKSOAuthKeyring) selectAndCache(keys jwksKeys, id verificationKeyID, started uint64) (crypto.PublicKey, error) {
-	pubKey := keys[id.kid][id.alg]
-	if pubKey == nil {
+	jwk := keys[id.kid][id.alg]
+	if jwk == nil {
 		return nil, &JWKSKeyNotFoundError{Message: fmt.Sprintf("key %q not found for issuer %q with algorithm %q", id.kid, id.issuer, id.alg)}
+	}
+	pubKey, err := importJWK(jwk)
+	if err != nil {
+		return nil, fmt.Errorf("importing cached JWK %q: %w", id.kid, err)
 	}
 
 	k.mu.Lock()
@@ -510,9 +514,10 @@ func assertSameOrigin(issuer, jwksURI string) error {
 	return nil
 }
 
-// jwksKeys indexes parsed verification keys by kid and algorithm.
+// jwksKeys indexes validated JWKs by kid and algorithm. Only the bounded key
+// cache retains imported public-key objects.
 // A nil inner map records a kid with no usable keys.
-type jwksKeys map[string]map[string]crypto.PublicKey
+type jwksKeys map[string]map[string]*jwkJSON
 
 func decodeJWKS(data []byte) (jwksKeys, error) {
 	var set *struct {
@@ -544,9 +549,9 @@ func decodeJWKS(data []byte) (jwksKeys, error) {
 		alg := publicKeyAlgorithm(pub)
 		if keys[key.KID][alg] == nil {
 			if keys[key.KID] == nil {
-				keys[key.KID] = make(map[string]crypto.PublicKey)
+				keys[key.KID] = make(map[string]*jwkJSON)
 			}
-			keys[key.KID][alg] = pub
+			keys[key.KID][alg] = key
 		}
 	}
 	return keys, nil

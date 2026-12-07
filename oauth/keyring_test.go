@@ -158,6 +158,35 @@ func TestJWKSOAuthKeyring_CachesKeys(t *testing.T) {
 	}
 }
 
+func TestJWKSOAuthKeyring_ReimportsEvictedKeyFromCachedSet(t *testing.T) {
+	var kids atomic.Value
+	kids.Store([]string{"k1", "k2"})
+	var fetches atomic.Int32
+	srv := cooldownZone(t, &kids, &fetches)
+	keyring := NewJWKSOAuthKeyring(WithMaxKeyCacheSize(1), WithKeyringHTTPClient(srv.Client()))
+
+	first, err := keyring.Key(t.Context(), srv.URL, "k1", "RS256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keyring.Key(t.Context(), srv.URL, "k2", "RS256"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := keyring.Key(t.Context(), srv.URL, "k1", "RS256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again == first {
+		t.Fatal("evicted public-key object was retained in the cached JWKS")
+	}
+	if !again.(*rsa.PublicKey).Equal(first) {
+		t.Fatal("reimported public key does not match the original")
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("JWKS fetches = %d, want 1", got)
+	}
+}
+
 func TestJWKSOAuthKeyring_Invalidate(t *testing.T) {
 	privateKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 	fetchCount := 0
