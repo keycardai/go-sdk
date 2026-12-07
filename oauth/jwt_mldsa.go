@@ -23,8 +23,14 @@ var mlDSAMethods = map[string]mlDSAVerificationMethod{
 }
 
 func init() {
+	registerMLDSAMethods()
+}
+
+func registerMLDSAMethods() {
 	for alg, method := range mlDSAMethods {
-		jwt.RegisterSigningMethod(alg, func() jwt.SigningMethod { return method })
+		if jwt.GetSigningMethod(alg) == nil {
+			jwt.RegisterSigningMethod(alg, func() jwt.SigningMethod { return method })
+		}
 	}
 }
 
