@@ -263,11 +263,72 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 				if pe.Reason != tc.want {
 					t.Errorf("reason: got %s, want %s (%v)", pe.Reason, tc.want, err)
 				}
+				if pe.TokenType != c.token.TokenType {
+					t.Errorf("token type: got %q, want %q", pe.TokenType, c.token.TokenType)
+				}
 				if strings.Contains(err.Error(), secret) {
 					t.Errorf("error message includes the secret: %v", err)
 				}
 			})
 		}
+	}
+}
+
+func TestNewTokenPresentation_ValidationBranches(t *testing.T) {
+	const queryHeader = `{"username":{"in":"query","name":"username"},"password":{"in":"header","name":"X-Secret"}}`
+	for _, tc := range []struct {
+		name  string
+		token *TokenResponse
+		want  CredentialPlacementReason
+	}{
+		{"Bearer empty", &TokenResponse{TokenType: TokenTypeBearer}, PlacementInvalidCredential},
+		{"Basic empty password", &TokenResponse{TokenType: TokenTypeBasic, UserID: "svc"}, PlacementInvalidCredential},
+		{"API key empty query value", apiKeyToken("", `{"in":"query","name":"k"}`), PlacementInvalidCredential},
+		{"API key empty cookie value", apiKeyToken("", `{"in":"cookie","name":"k"}`), PlacementInvalidCredential},
+		{"API key invalid scheme value", apiKeyToken("k\r", `{"in":"scheme","name":"Key"}`), PlacementInvalidCredential},
+		{"API key malformed JSON", apiKeyToken("k", `{"in":`), PlacementInvalidMethod},
+		{"API key numeric in", apiKeyToken("k", `{"in":1,"name":"k"}`), PlacementInvalidMethod},
+		{"API key numeric scheme parameter", apiKeyToken("k", `{"in":"scheme","name":"Key","scheme_parameter":1}`), PlacementInvalidMethod},
+		{"password malformed entry", passwordToken("u", "p", `{"username":null,"password":{"in":"query","name":"p"}}`), PlacementInvalidMethod},
+		{"password entry missing in", passwordToken("u", "p", `{"username":{"name":"u"},"password":{"in":"query","name":"p"}}`), PlacementInvalidMethod},
+		{"password entry empty query name", passwordToken("u", "p", `{"username":{"in":"query","name":""},"password":{"in":"query","name":"p"}}`), PlacementInvalidMethod},
+		{"password invalid header value", passwordToken("u", "p\n", queryHeader), PlacementInvalidCredential},
+		{"password empty query value", passwordToken("u", "", `{"username":{"in":"query","name":"u"},"password":{"in":"query","name":"p"}}`), PlacementInvalidCredential},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := NewTokenPresentation(tc.token)
+			var pe *CredentialPlacementError
+			var ke KeycardError
+			if !errors.As(err, &pe) || !errors.As(err, &ke) || pe.Reason != tc.want || pe.TokenType != tc.token.TokenType {
+				t.Fatalf("got %v, want %s *CredentialPlacementError for %s", err, tc.want, tc.token.TokenType)
+			}
+			if len(got.Headers)+len(got.Query)+len(got.Cookies) > 0 {
+				t.Errorf("invalid credential produced fields: %v", got)
+			}
+		})
+	}
+}
+
+func TestTokenPresentation_ApplyWithoutHeaders(t *testing.T) {
+	p, err := NewTokenPresentation(&TokenResponse{AccessToken: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &http.Request{}
+	p.apply(req)
+	if want := (http.Header{"Authorization": {"Bearer t"}}); !reflect.DeepEqual(req.Header, want) {
+		t.Errorf("headers: got %v, want %v", req.Header, want)
+	}
+}
+
+func TestTokenPresentation_ScrubTransportError(t *testing.T) {
+	err := &url.Error{Op: "Get", URL: "https://api.example/%invalid?api_key=k", Err: io.EOF}
+	if got := (TokenPresentation{}).scrub(err); got != err || err.URL != "https://api.example/%invalid?api_key=k" {
+		t.Fatalf("presentation without query fields changed error: %v", got)
+	}
+	p := TokenPresentation{Query: map[string]string{"api_key": "k"}}
+	if got := p.scrub(err); got != err || err.URL != "" || !errors.Is(got, io.EOF) {
+		t.Errorf("got %v, want original error with URL cleared and cause preserved", got)
 	}
 }
 

@@ -336,21 +336,30 @@ func (p TokenPresentation) remove(req *http.Request) {
 // scrubLocation removes the query parameters of p from the Location header in
 // h. The rest of the Location keeps its bytes.
 func (p TokenPresentation) scrubLocation(h http.Header) {
-	loc := h.Get("Location")
-	if loc == "" || len(p.Query) == 0 {
+	if len(p.Query) == 0 {
 		return
 	}
+	for name, locations := range h {
+		if ascii.EqualFold(name, "Location") {
+			for i, loc := range locations {
+				locations[i] = p.cleanLocation(loc)
+			}
+		}
+	}
+}
+
+func (p TokenPresentation) cleanLocation(loc string) string {
 	rest, fragment, hasFragment := strings.Cut(loc, "#")
 	base, query, hasQuery := strings.Cut(rest, "?")
 	if !hasQuery {
-		return
+		return loc
 	}
 	kept := query
 	for name := range p.Query {
 		kept = dropQueryParam(kept, name)
 	}
 	if kept == query {
-		return
+		return loc
 	}
 	loc = base
 	if kept != "" {
@@ -359,7 +368,7 @@ func (p TokenPresentation) scrubLocation(h http.Header) {
 	if hasFragment {
 		loc += "#" + fragment
 	}
-	h.Set("Location", loc)
+	return loc
 }
 
 // scrub removes the query parameters of p from the URL of every *url.Error
