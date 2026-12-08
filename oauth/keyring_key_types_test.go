@@ -15,13 +15,8 @@ import (
 	"testing"
 )
 
-// SDK-190, spec jwks-caching rows 21 to 23: a key set can hold entries the SDK
-// can't use (an ML-DSA "AKP" key, an unregistered kty, an OKP key, an RSA entry
-// missing n). Those entries are skipped when the set is read; they never fail the
-// fetch, and a kid that names only a skipped entry is key-not-found.
-
 // mixedKeyZone serves discovery and a JWKS holding an RSA key under kid k1
-// followed by extra, unusable entries.
+// followed by extra entries.
 func mixedKeyZone(t *testing.T, extra ...map[string]any) (*httptest.Server, *rsa.PrivateKey) {
 	t.Helper()
 	srv, key, _ := keyTypesZone(t, nil, extra...)
@@ -35,7 +30,7 @@ func keyTypesZone(t *testing.T, before []map[string]any, after ...map[string]any
 		t.Fatal(err)
 	}
 	keys := append(before, map[string]any{
-		"kty": "RSA", "kid": "k1", "alg": "RS256", "use": "sig",
+		"kty": "RSA", "kid": "k1", "use": "sig",
 		"n": Base64URLEncode(key.PublicKey.N.Bytes()),
 		"e": Base64URLEncode(big.NewInt(int64(key.PublicKey.E)).Bytes()),
 	})
@@ -65,8 +60,7 @@ func jwksBodyZone(t *testing.T, writeJWKS func(http.ResponseWriter)) (*httptest.
 	return srv, &fetches
 }
 
-// akpKey is an ML-DSA-44 public key entry (RFC 9964). The pub bytes are filler:
-// the SDK reads only kty and kid before skipping it.
+// akpKey is an ML-DSA-44 public key entry with placeholder pub bytes.
 var akpKey = map[string]any{"kty": "AKP", "alg": "ML-DSA-44", "kid": "k2", "use": "sig",
 	"pub": Base64URLEncode(make([]byte, 1312))}
 
@@ -81,31 +75,29 @@ func assertRSAKey(t *testing.T, got any, want *rsa.PrivateKey) {
 	}
 }
 
-// Spec jwks-caching row 21: an AKP key next to the RSA key does not fail the
-// fetch, and k1 resolves to the RSA key.
+// Spec jwks-caching row 21: with RS256 only, an AKP key does not prevent resolving the RSA key.
 func TestJWKSOAuthKeyring_AKPKeyInSetDoesNotFailFetch(t *testing.T) {
 	srv, key := mixedKeyZone(t, akpKey)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	got, err := k.Key(context.Background(), srv.URL, "k1")
+	got, err := k.Key(context.Background(), srv.URL, "k1", "RS256")
 	if err != nil {
 		t.Fatalf("want the RSA key for k1, got %v", err)
 	}
 	assertRSAKey(t, got, key)
 }
 
-// Spec jwks-caching row 22: a kid naming only the AKP key is key-not-found, not
-// a fetch error.
+// Spec jwks-caching row 22: an RS256 lookup for a kid naming only an AKP key is key-not-found.
 func TestJWKSOAuthKeyring_KidNamingAKPKeyIsKeyNotFound(t *testing.T) {
-	srv, _ := mixedKeyZone(t, akpKey)
-	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	_, err := k.Key(context.Background(), srv.URL, "k2")
-	var notFound *JWKSKeyNotFoundError
-	if !errors.As(err, &notFound) {
-		t.Fatalf("want JWKSKeyNotFoundError, got %T: %v", err, err)
+	f := loadMLDSAFixtures(t)
+	k, fetches := sharedAlgorithmKeyring(t, f.Issuer, f.ML65.JWK)
+	assertNoJWKSKey(t, k, f.Issuer, f.ML65.JWK["kid"].(string), "RS256")
+	v := f.verifier(t, k)
+	var invalid *InvalidTokenError
+	if _, err := v.Verify(t.Context(), f.token(t, f.ML65)); !errors.As(err, &invalid) {
+		t.Fatalf("want *InvalidTokenError, got %v", err)
 	}
-	var fetchErr *JWKSFetchError
-	if errors.As(err, &fetchErr) {
-		t.Fatalf("want no JWKSFetchError, got %v", err)
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("want one JWKS fetch, got %d", got)
 	}
 }
 
@@ -118,14 +110,14 @@ func TestJWKSOAuthKeyring_UnusableEntriesAreSkipped(t *testing.T) {
 		map[string]any{"kty": "RSA", "kid": "k5", "e": "AQAB"},
 	)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	got, err := k.Key(context.Background(), srv.URL, "k1")
+	got, err := k.Key(context.Background(), srv.URL, "k1", "RS256")
 	if err != nil {
 		t.Fatalf("want the RSA key for k1, got %v", err)
 	}
 	assertRSAKey(t, got, key)
 	for _, kid := range []string{"k3", "k4", "k5"} {
 		var notFound *JWKSKeyNotFoundError
-		if _, err := k.Key(context.Background(), srv.URL, kid); !errors.As(err, &notFound) {
+		if _, err := k.Key(context.Background(), srv.URL, kid, "RS256"); !errors.As(err, &notFound) {
 			t.Errorf("kid %s: want JWKSKeyNotFoundError, got %T: %v", kid, err, err)
 		}
 	}
@@ -138,13 +130,23 @@ func TestJWKSOAuthKeyring_UnusableEntryDoesNotShadowUsableKey(t *testing.T) {
 	akp["kid"] = "k1"
 	srv, key, fetches := keyTypesZone(t, []map[string]any{akp})
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-	got, err := k.Key(context.Background(), srv.URL, "k1")
+	got, err := k.Key(context.Background(), srv.URL, "k1", "RS256")
 	if err != nil {
 		t.Fatalf("want the RSA key for k1, got %v", err)
 	}
 	assertRSAKey(t, got, key)
 	if got := fetches.Load(); got != 1 {
 		t.Fatalf("want 1 JWKS fetch, got %d", got)
+	}
+}
+
+func TestJWKSOAuthKeyring_RSAWithNullAlgorithm(t *testing.T) {
+	srv, _ := mixedKeyZone(t, map[string]any{
+		"kty": "RSA", "kid": "rsa-null-alg", "alg": nil, "n": "AQ", "e": "AQAB",
+	})
+	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
+	if _, err := k.Key(t.Context(), srv.URL, "rsa-null-alg", "RS256"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -174,7 +176,7 @@ func TestJWKSOAuthKeyring_InvalidEntryDoesNotShadowUsableKey(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, key, fetches := keyTypesZone(t, []map[string]any{tc.entry})
 			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
-			got, err := k.Key(context.Background(), srv.URL, "k1")
+			got, err := k.Key(context.Background(), srv.URL, "k1", "RS256")
 			if err != nil {
 				t.Fatalf("want the RSA key for k1, got %v", err)
 			}
@@ -193,14 +195,14 @@ func TestJWKSOAuthKeyring_CachesSetWithUndecodableEntry(t *testing.T) {
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 	ctx := context.Background()
 	for range 2 {
-		got, err := k.Key(ctx, srv.URL, "k1")
+		got, err := k.Key(ctx, srv.URL, "k1", "RS256")
 		if err != nil {
 			t.Fatalf("want the RSA key for k1, got %v", err)
 		}
 		assertRSAKey(t, got, key)
 	}
 	var notFound *JWKSKeyNotFoundError
-	if _, err := k.Key(ctx, srv.URL, "k0"); !errors.As(err, &notFound) {
+	if _, err := k.Key(ctx, srv.URL, "k0", "RS256"); !errors.As(err, &notFound) {
 		t.Fatalf("want JWKSKeyNotFoundError for k0, got %T: %v", err, err)
 	}
 	if got := fetches.Load(); got != 1 {
@@ -224,7 +226,7 @@ func TestJWKSOAuthKeyring_InvalidJWKSEnvelopeIsFetchError(t *testing.T) {
 			})
 			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 			var fetchErr *JWKSFetchError
-			if _, err := k.Key(context.Background(), srv.URL, "k1"); !errors.As(err, &fetchErr) {
+			if _, err := k.Key(context.Background(), srv.URL, "k1", "RS256"); !errors.As(err, &fetchErr) {
 				t.Fatalf("want JWKSFetchError, got %T: %v", err, err)
 			}
 		})
@@ -246,7 +248,7 @@ func TestJWKSOAuthKeyring_CachesEmptySetsWithNullOrMissingKeys(t *testing.T) {
 			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 			for _, kid := range []string{"k1", "k2"} {
 				var notFound *JWKSKeyNotFoundError
-				if _, err := k.Key(context.Background(), srv.URL, kid); !errors.As(err, &notFound) {
+				if _, err := k.Key(context.Background(), srv.URL, kid, "RS256"); !errors.As(err, &notFound) {
 					t.Fatalf("want JWKSKeyNotFoundError for %s, got %T: %v", kid, err, err)
 				}
 			}

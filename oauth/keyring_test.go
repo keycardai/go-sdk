@@ -58,7 +58,7 @@ func TestJWKSOAuthKeyring_Key(t *testing.T) {
 		WithKeyringHTTPClient(jwksServer.Client()),
 	)
 
-	key, err := keyring.Key(context.Background(), jwksServer.URL, "test-key-1")
+	key, err := keyring.Key(context.Background(), jwksServer.URL, "test-key-1", "RS256")
 	if err != nil {
 		t.Fatalf("resolving key: %v", err)
 	}
@@ -94,12 +94,13 @@ func TestJWKSOAuthKeyring_KeyNotFound(t *testing.T) {
 		WithKeyringHTTPClient(jwksServer.Client()),
 	)
 
-	_, err := keyring.Key(context.Background(), jwksServer.URL, "nonexistent")
+	_, err := keyring.Key(context.Background(), jwksServer.URL, "nonexistent", "RS256")
 	if err == nil {
 		t.Fatal("expected error for nonexistent key")
 	}
 }
 
+// Spec jwks-caching row 2: a second lookup for the same issuer, kid, and alg uses the key cache.
 func TestJWKSOAuthKeyring_CachesKeys(t *testing.T) {
 	privateKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 	fetchCount := 0
@@ -136,19 +137,53 @@ func TestJWKSOAuthKeyring_CachesKeys(t *testing.T) {
 	)
 
 	// First call
-	_, err := keyring.Key(context.Background(), jwksServer.URL, "test-key-1")
+	key, err := keyring.Key(context.Background(), jwksServer.URL, "test-key-1", "RS256")
 	if err != nil {
 		t.Fatalf("first call: %v", err)
 	}
+	id := verificationKeyID{jwksServer.URL, "test-key-1", "RS256"}
+	if got := keyring.keyCache[id].value; got != key {
+		t.Fatalf("resolved key not cached under %+v", id)
+	}
+	clear(keyring.jwksCache)
 
 	// Second call should use cache
-	_, err = keyring.Key(context.Background(), jwksServer.URL, "test-key-1")
+	_, err = keyring.Key(context.Background(), jwksServer.URL, "test-key-1", "RS256")
 	if err != nil {
 		t.Fatalf("second call: %v", err)
 	}
 
 	if fetchCount != 1 {
 		t.Errorf("JWKS should be fetched once (cached), got %d fetches", fetchCount)
+	}
+}
+
+func TestJWKSOAuthKeyring_ReimportsEvictedKeyFromCachedSet(t *testing.T) {
+	var kids atomic.Value
+	kids.Store([]string{"k1", "k2"})
+	var fetches atomic.Int32
+	srv := cooldownZone(t, &kids, &fetches)
+	keyring := NewJWKSOAuthKeyring(WithMaxKeyCacheSize(1), WithKeyringHTTPClient(srv.Client()))
+
+	first, err := keyring.Key(t.Context(), srv.URL, "k1", "RS256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keyring.Key(t.Context(), srv.URL, "k2", "RS256"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := keyring.Key(t.Context(), srv.URL, "k1", "RS256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again == first {
+		t.Fatal("evicted public-key object was retained in the cached JWKS")
+	}
+	if !again.(*rsa.PublicKey).Equal(first) {
+		t.Fatal("reimported public key does not match the original")
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("JWKS fetches = %d, want 1", got)
 	}
 }
 
@@ -187,9 +222,9 @@ func TestJWKSOAuthKeyring_Invalidate(t *testing.T) {
 		WithKeyringHTTPClient(jwksServer.Client()),
 	)
 
-	_, _ = keyring.Key(context.Background(), jwksServer.URL, "test-key-1")
+	_, _ = keyring.Key(context.Background(), jwksServer.URL, "test-key-1", "RS256")
 	keyring.Invalidate(jwksServer.URL, "test-key-1")
-	_, _ = keyring.Key(context.Background(), jwksServer.URL, "test-key-1")
+	_, _ = keyring.Key(context.Background(), jwksServer.URL, "test-key-1", "RS256")
 
 	if fetchCount != 2 {
 		t.Errorf("JWKS should be fetched twice after invalidation, got %d", fetchCount)
@@ -222,7 +257,7 @@ func TestJWKSOAuthKeyring_FetchErrorPreservesCause(t *testing.T) {
 		WithKeyringHTTPClient(server.Client()),
 	)
 
-	_, err := keyring.Key(context.Background(), server.URL, "test-key-1")
+	_, err := keyring.Key(context.Background(), server.URL, "test-key-1", "RS256")
 	if err == nil {
 		t.Fatal("expected a fetch error")
 	}
@@ -255,7 +290,7 @@ func TestJWKSOAuthKeyring_DiscoveryErrorPreservesIssuerMismatch(t *testing.T) {
 		WithKeyringHTTPClient(server.Client()),
 	)
 
-	_, err := keyring.Key(context.Background(), server.URL, "test-key-1")
+	_, err := keyring.Key(context.Background(), server.URL, "test-key-1", "RS256")
 	if err == nil {
 		t.Fatal("expected a discovery error")
 	}
@@ -335,7 +370,7 @@ func TestJWKSOAuthKeyring_CancelledCallerDoesNotPoisonFetch(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	firstErr := make(chan error, 1)
 	go func() {
-		_, err := keyring.Key(ctx, srv.URL, "k0")
+		_, err := keyring.Key(ctx, srv.URL, "k0", "RS256")
 		firstErr <- err
 	}()
 
@@ -351,7 +386,7 @@ func TestJWKSOAuthKeyring_CancelledCallerDoesNotPoisonFetch(t *testing.T) {
 	}
 
 	close(release)
-	if _, err := keyring.Key(context.Background(), srv.URL, "k0"); err != nil {
+	if _, err := keyring.Key(context.Background(), srv.URL, "k0", "RS256"); err != nil {
 		t.Fatalf("second caller: %v", err)
 	}
 	if got := jwksFetches.Load(); got != 1 {

@@ -27,7 +27,7 @@ import "github.com/keycardai/go-sdk/a2a"    // Agent-to-agent delegation
 No MCP dependency. Use standalone for JWT operations, JWKS key discovery, token exchange, and OAuth metadata discovery.
 
 - **JWT signing/verification**: `JWTSigner`, `JWTVerifier`
-- **JWKS keyring**: `JWKSOAuthKeyring` with two-level caching and request deduplication
+- **JWKS keyring**: `JWKSOAuthKeyring` caches discovered URIs and key sets, resolves keys by issuer, key ID, and algorithm, and deduplicates concurrent fetches.
 - **Token exchange**: `TokenExchangeClient` (RFC 8693)
 - **Client credentials grant**: `ClientCredentialsClient` (RFC 6749) accepts `WithCCCredential` or the `WithCCBasicAuth` shorthand
 - **Discovery**: `FetchAuthorizationServerMetadata` (RFC 8414), including OIDC UserInfo and end-session endpoints, the device authorization endpoint (RFC 8628), and the revocation endpoint and its supported client authentication methods (RFC 7009). Use `RevocationEndpoint` and `RevocationEndpointAuthMethodsSupported` on `AuthorizationServerMetadata`; their corresponding JSON keys are not in `Extra`.
@@ -38,6 +38,16 @@ No MCP dependency. Use standalone for JWT operations, JWKS key discovery, token 
 - **UserInfo**: `FetchUserInfo` for the signed-in user's identity claims (OIDC Core 1.0 §5.3)
 - **Application credentials**: `ClientSecret`, `WebIdentity` (RFC 7523), `WorkloadIdentity` (platform OIDC tokens via pluggable sources); multi-zone via `NewMultiZoneClientSecret`. Each implements `ClientAuthenticator` for requests other than token exchange.
 - **Local agent tokens**: `AgentTokenSource` obtains a token for a resource from the Keycard agent on the same machine (`keycard run` or `keycard agent start`), with no application credential; `ResourceTransport` and `NewResourceClient` attach it to each request to the resource's origin. See `examples/local-agent-token-source`.
+
+JWT verification defaults to `RS256`. Use `oauth.WithAlgorithms` to opt in to
+`ES256`, `ML-DSA-44`, `ML-DSA-65`, or `ML-DSA-87`. ML-DSA verification uses
+Go's native implementation, available in Go 1.27 or later except when built
+against the frozen FIPS 140-3 Go Cryptographic Module v1.0.0. On an unsupported
+build, allowing an ML-DSA algorithm returns an `*oauth.ConfigurationError` when
+constructing the verifier.
+
+Custom `oauth.OAuthKeyring` implementations receive the JWT header algorithm in
+`Key(ctx, issuer, kid, alg)` and must return the native public key for that algorithm.
 
 ### `mcp`: MCP OAuth Integration
 

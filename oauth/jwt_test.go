@@ -17,7 +17,7 @@ import (
 const testIssuer = "https://auth.example.com"
 
 type testPrivateKeyring struct {
-	key    *rsa.PrivateKey
+	key    crypto.PrivateKey
 	issuer string
 }
 
@@ -34,7 +34,7 @@ type staticTestKeyring struct {
 	publicKey crypto.PublicKey
 }
 
-func (r *staticTestKeyring) Key(_ context.Context, _, _ string) (crypto.PublicKey, error) {
+func (r *staticTestKeyring) Key(_ context.Context, _, _, _ string) (crypto.PublicKey, error) {
 	return r.publicKey, nil
 }
 
@@ -45,7 +45,7 @@ type spyKeyring struct {
 	called    bool
 }
 
-func (r *spyKeyring) Key(_ context.Context, _, _ string) (crypto.PublicKey, error) {
+func (r *spyKeyring) Key(_ context.Context, _, _, _ string) (crypto.PublicKey, error) {
 	r.called = true
 	return r.publicKey, nil
 }

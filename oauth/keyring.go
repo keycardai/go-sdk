@@ -23,9 +23,10 @@ import (
 	"github.com/keycardai/go-sdk/internal/printed"
 )
 
-// OAuthKeyring resolves public keys by issuer and key ID.
+// OAuthKeyring resolves public keys by issuer, key ID, and JWT algorithm.
+// Return the key for alg as a native crypto public key.
 type OAuthKeyring interface {
-	Key(ctx context.Context, issuer, kid string) (crypto.PublicKey, error)
+	Key(ctx context.Context, issuer, kid, alg string) (crypto.PublicKey, error)
 }
 
 // IdentifiableKey pairs a private key with its metadata.
@@ -173,14 +174,17 @@ type cacheEntry[T any] struct {
 
 // jwksSetEntry is the last key set fetched from one jwks_uri.
 type jwksSetEntry struct {
-	keys      []jwkJSON
+	keys      jwksKeys
 	fetchedAt time.Time
 	expiresAt time.Time
 }
 
-// JWKSOAuthKeyring implements OAuthKeyring with two-level caching:
-//  1. Discovery cache: issuer → jwks_uri (default TTL: 1 hour)
-//  2. Key cache: issuer::kid → public key (default TTL: 5 minutes)
+type verificationKeyID struct {
+	issuer, kid, alg string
+}
+
+// JWKSOAuthKeyring implements OAuthKeyring with caches for discovered URIs,
+// fetched key sets, and public keys resolved by issuer, kid, and algorithm.
 //
 // Concurrent requests for the same jwks_uri share one fetch, which runs detached
 // from any single caller's cancellation.
@@ -191,13 +195,13 @@ type JWKSOAuthKeyring struct {
 	mu             sync.Mutex
 	generation     uint64
 	discoveryCache map[string]cacheEntry[string]
-	keyCache       map[string]cacheEntry[crypto.PublicKey]
+	keyCache       map[verificationKeyID]cacheEntry[crypto.PublicKey]
 	jwksCache      map[string]*jwksSetEntry // jwks_uri -> last fetched key set
 	discoveryRetry map[string]metadataRetry
 	jwksRetry      map[string]metadataRetry
 
 	discoveryGroup singleflight.Group
-	jwksGroup      singleflight.Group // keyed by jwks_uri, whatever kid each caller wants
+	jwksGroup      singleflight.Group // keyed by jwks_uri
 }
 
 // NewJWKSOAuthKeyring creates a new JWKSOAuthKeyring with optional configuration.
@@ -218,23 +222,22 @@ func NewJWKSOAuthKeyring(opts ...JWKSOAuthKeyringOption) *JWKSOAuthKeyring {
 		cfg:            cfg,
 		now:            time.Now,
 		discoveryCache: make(map[string]cacheEntry[string]),
-		keyCache:       make(map[string]cacheEntry[crypto.PublicKey]),
+		keyCache:       make(map[verificationKeyID]cacheEntry[crypto.PublicKey]),
 		jwksCache:      make(map[string]*jwksSetEntry),
 		discoveryRetry: make(map[string]metadataRetry),
 		jwksRetry:      make(map[string]metadataRetry),
 	}
 }
 
-// Key resolves a public key by issuer and key ID.
-func (k *JWKSOAuthKeyring) Key(ctx context.Context, issuer, kid string) (crypto.PublicKey, error) {
-	cacheKey := issuer + "::" + kid
+// Key resolves a public key by issuer, key ID, and JWT algorithm.
+func (k *JWKSOAuthKeyring) Key(ctx context.Context, issuer, kid, alg string) (crypto.PublicKey, error) {
+	id := verificationKeyID{issuer, kid, alg}
 	k.mu.Lock()
 	started := k.generation
+	key, found := getCached(k.keyCache, id, k.now())
 	k.mu.Unlock()
-
-	// Check key cache
-	if key, ok := k.getCached(cacheKey, true); ok {
-		return key.(crypto.PublicKey), nil
+	if found {
+		return key, nil
 	}
 
 	// Resolve JWKS URI
@@ -244,16 +247,19 @@ func (k *JWKSOAuthKeyring) Key(ctx context.Context, issuer, kid string) (crypto.
 	}
 
 	// Resolve key
-	return k.resolveKey(ctx, issuer, kid, jwksURI, cacheKey, started)
+	return k.resolveKey(ctx, jwksURI, id, started)
 }
 
-// Invalidate removes cached entries for the given issuer and key ID.
+// Invalidate removes cached entries for the given issuer and key ID across all algorithms.
 func (k *JWKSOAuthKeyring) Invalidate(issuer, kid string) {
-	cacheKey := issuer + "::" + kid
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.generation++
-	delete(k.keyCache, cacheKey)
+	for id := range k.keyCache {
+		if id.issuer == issuer && id.kid == kid {
+			delete(k.keyCache, id)
+		}
+	}
 	if uri, ok := k.discoveryCache[issuer]; ok {
 		delete(k.jwksCache, uri.value)
 		delete(k.jwksRetry, uri.value)
@@ -264,12 +270,12 @@ func (k *JWKSOAuthKeyring) Invalidate(issuer, kid string) {
 
 func (k *JWKSOAuthKeyring) resolveJWKSURI(ctx context.Context, issuer string, started uint64) (string, error) {
 	// Check discovery cache
-	if uri, ok := k.getCached(issuer, false); ok {
-		return uri.(string), nil
+	if uri, ok := k.cachedDiscoveryURI(issuer); ok {
+		return uri, nil
 	}
 
 	result, err := sharedFetch(ctx, &k.discoveryGroup, fmt.Sprintf("%d:%s", started, issuer), k.cfg.fetchTimeout, func(fetchCtx context.Context) (any, error) {
-		if uri, ok := k.getCached(issuer, false); ok {
+		if uri, ok := k.cachedDiscoveryURI(issuer); ok {
 			return uri, nil
 		}
 		if err := k.retryFailure(k.discoveryRetry, issuer); err != nil {
@@ -313,9 +319,7 @@ func (k *JWKSOAuthKeyring) resolveJWKSURI(ctx context.Context, issuer string, st
 	return result.(string), nil
 }
 
-func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI, cacheKey string, started uint64) (crypto.PublicKey, error) {
-	// The cached key set first: a kid it holds imports with no fetch, and a kid it
-	// lacks refetches at most once per cooldown.
+func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, jwksURI string, id verificationKeyID, started uint64) (crypto.PublicKey, error) {
 	k.mu.Lock()
 	set := k.jwksCache[jwksURI]
 	if set != nil && !k.now().Before(set.expiresAt) {
@@ -323,28 +327,19 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI,
 		set = nil
 	}
 	k.mu.Unlock()
-	if set != nil {
-		if jwk, err := findKey(set.keys, kid); err == nil {
-			return k.importAndCache(jwk, kid, cacheKey, started)
-		}
-		if k.now().Sub(set.fetchedAt) < k.cfg.refetchCooldown {
-			return nil, &JWKSKeyNotFoundError{Message: fmt.Sprintf("key %q not found for issuer %q", kid, issuer)}
-		}
+	if set.reusable(id.kid, k.now(), k.cfg.refetchCooldown) {
+		return k.selectAndCache(set.keys, id, started)
 	}
 
 	result, err := sharedFetch(ctx, &k.jwksGroup, fmt.Sprintf("%d:%s", started, jwksURI), k.cfg.fetchTimeout, func(fetchCtx context.Context) (any, error) {
 		// Another caller may have finished fetching after we checked the cache
-		// but before we entered singleflight. Reuse that set while it is fresh
-		// and its cooldown still prevents a refresh for a missing kid.
+		// but before we entered singleflight.
 		k.mu.Lock()
 		latest := k.jwksCache[jwksURI]
 		sameGeneration := k.generation == started
 		k.mu.Unlock()
-		if latest != nil && latest != set && sameGeneration {
-			now := k.now()
-			if now.Before(latest.expiresAt) && now.Sub(latest.fetchedAt) < k.cfg.refetchCooldown {
-				return latest.keys, nil
-			}
+		if latest != set && sameGeneration && latest.reusable(id.kid, k.now(), k.cfg.refetchCooldown) {
+			return latest.keys, nil
 		}
 
 		if err := k.retryFailure(k.jwksRetry, jwksURI); err != nil {
@@ -403,11 +398,15 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, issuer, kid, jwksURI,
 		return nil, err
 	}
 
-	jwk, err := findKey(result.([]jwkJSON), kid)
-	if err != nil {
-		return nil, &JWKSKeyNotFoundError{Message: fmt.Sprintf("key %q not found for issuer %q", kid, issuer)}
+	return k.selectAndCache(result.(jwksKeys), id, started)
+}
+
+func (set *jwksSetEntry) reusable(kid string, now time.Time, cooldown time.Duration) bool {
+	if set == nil || !now.Before(set.expiresAt) {
+		return false
 	}
-	return k.importAndCache(jwk, kid, cacheKey, started)
+	_, present := set.keys[kid]
+	return present || now.Sub(set.fetchedAt) < cooldown
 }
 
 func (k *JWKSOAuthKeyring) retryFailure(states map[string]metadataRetry, key string) error {
@@ -441,10 +440,14 @@ func (k *JWKSOAuthKeyring) recordRetry(states map[string]metadataRetry, key stri
 	return err
 }
 
-func (k *JWKSOAuthKeyring) importAndCache(jwk *jwkJSON, kid, cacheKey string, started uint64) (crypto.PublicKey, error) {
+func (k *JWKSOAuthKeyring) selectAndCache(keys jwksKeys, id verificationKeyID, started uint64) (crypto.PublicKey, error) {
+	jwk := keys[id.kid][id.alg]
+	if jwk == nil {
+		return nil, &JWKSKeyNotFoundError{Message: fmt.Sprintf("key %q not found for issuer %q with algorithm %q", id.kid, id.issuer, id.alg)}
+	}
 	pubKey, err := importJWK(jwk)
 	if err != nil {
-		return nil, fmt.Errorf("importing JWK %q: %w", kid, err)
+		return nil, fmt.Errorf("importing cached JWK %q: %w", id.kid, err)
 	}
 
 	k.mu.Lock()
@@ -452,7 +455,7 @@ func (k *JWKSOAuthKeyring) importAndCache(jwk *jwkJSON, kid, cacheKey string, st
 		k.mu.Unlock()
 		return pubKey, nil
 	}
-	k.keyCache[cacheKey] = cacheEntry[crypto.PublicKey]{
+	k.keyCache[id] = cacheEntry[crypto.PublicKey]{
 		value:     pubKey,
 		expiresAt: k.now().Add(k.cfg.keyTTL),
 	}
@@ -461,7 +464,7 @@ func (k *JWKSOAuthKeyring) importAndCache(jwk *jwkJSON, kid, cacheKey string, st
 	for k.cfg.maxKeyCache > 0 && len(k.keyCache) > k.cfg.maxKeyCache {
 		evicted := false
 		for old := range k.keyCache {
-			if old != cacheKey {
+			if old != id {
 				delete(k.keyCache, old)
 				evicted = true
 				break
@@ -475,24 +478,18 @@ func (k *JWKSOAuthKeyring) importAndCache(jwk *jwkJSON, kid, cacheKey string, st
 	return pubKey, nil
 }
 
-// getCached looks up a value in the appropriate cache. isKey=true for key cache, false for discovery.
-func (k *JWKSOAuthKeyring) getCached(key string, isKey bool) (any, bool) {
+func (k *JWKSOAuthKeyring) cachedDiscoveryURI(issuer string) (string, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	return getCached(k.discoveryCache, issuer, k.now())
+}
 
-	if isKey {
-		entry, ok := k.keyCache[key]
-		if !ok || !k.now().Before(entry.expiresAt) {
-			delete(k.keyCache, key)
-			return nil, false
-		}
-		return entry.value, true
-	}
-
-	entry, ok := k.discoveryCache[key]
-	if !ok || !k.now().Before(entry.expiresAt) {
-		delete(k.discoveryCache, key)
-		return nil, false
+func getCached[K comparable, V any](cache map[K]cacheEntry[V], key K, now time.Time) (V, bool) {
+	entry, ok := cache[key]
+	if !ok || !now.Before(entry.expiresAt) {
+		delete(cache, key)
+		var zero V
+		return zero, false
 	}
 	return entry.value, true
 }
@@ -517,9 +514,12 @@ func assertSameOrigin(issuer, jwksURI string) error {
 	return nil
 }
 
-// JWKS JSON structures
+// jwksKeys indexes validated JWKs by kid and algorithm. Only the bounded key
+// cache retains imported public-key objects.
+// A nil inner map records a kid with no usable keys.
+type jwksKeys map[string]map[string]*jwkJSON
 
-func decodeJWKS(data []byte) ([]jwkJSON, error) {
+func decodeJWKS(data []byte) (jwksKeys, error) {
 	var set *struct {
 		Keys []json.RawMessage `json:"keys"`
 	}
@@ -529,21 +529,39 @@ func decodeJWKS(data []byte) ([]jwkJSON, error) {
 	if set == nil {
 		return nil, fmt.Errorf("JWKS must be an object")
 	}
-	keys := make([]jwkJSON, 0, len(set.Keys))
+	keys := make(jwksKeys, len(set.Keys))
 	for _, raw := range set.Keys {
 		var key *jwkJSON
-		if err := json.Unmarshal(raw, &key); err == nil && key != nil {
-			keys = append(keys, *key)
+		err := json.Unmarshal(raw, &key)
+		if key == nil || key.KID == "" {
+			continue
+		}
+		if _, present := keys[key.KID]; !present {
+			keys[key.KID] = nil
+		}
+		if err != nil {
+			continue
+		}
+		pub, err := importJWK(key)
+		if err != nil {
+			continue
+		}
+		alg := publicKeyAlgorithm(pub)
+		if keys[key.KID][alg] == nil {
+			if keys[key.KID] == nil {
+				keys[key.KID] = make(map[string]*jwkJSON)
+			}
+			keys[key.KID][alg] = key
 		}
 	}
 	return keys, nil
 }
 
 type jwkJSON struct {
-	Kty string `json:"kty"`
-	Alg string `json:"alg,omitempty"`
-	Use string `json:"use,omitempty"`
-	KID string `json:"kid,omitempty"`
+	Kty string           `json:"kty"`
+	Alg *json.RawMessage `json:"alg,omitempty"`
+	Use string           `json:"use,omitempty"`
+	KID string           `json:"kid,omitempty"`
 
 	// RSA fields
 	N string `json:"n,omitempty"`
@@ -553,32 +571,48 @@ type jwkJSON struct {
 	Crv string `json:"crv,omitempty"`
 	X   string `json:"x,omitempty"`
 	Y   string `json:"y,omitempty"`
-}
 
-// findKey returns the first entry for kid that imports. Entries the SDK can't
-// use (an unsupported kty, a malformed key) are skipped, so a kid that names only
-// such entries is not found.
-func findKey(keys []jwkJSON, kid string) (*jwkJSON, error) {
-	for i := range keys {
-		if keys[i].KID != kid {
-			continue
-		}
-		if _, err := importJWK(&keys[i]); err == nil {
-			return &keys[i], nil
-		}
-	}
-	return nil, fmt.Errorf("key not found")
+	// AKP fields
+	Pub  string           `json:"pub,omitempty"`
+	Priv *json.RawMessage `json:"priv,omitempty"`
 }
 
 func importJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
+	if jwk.Use != "" && jwk.Use != "sig" {
+		return nil, fmt.Errorf("unsupported key use %q", jwk.Use)
+	}
+	var alg string
+	if jwk.Alg != nil {
+		if err := json.Unmarshal(*jwk.Alg, &alg); err != nil || verificationMethod(alg) == nil {
+			return nil, fmt.Errorf("unsupported key algorithm %s", *jwk.Alg)
+		}
+	}
+	var pub crypto.PublicKey
+	var err error
 	switch jwk.Kty {
 	case "RSA":
-		return importRSAJWK(jwk)
+		pub, err = importRSAJWK(jwk)
 	case "EC":
-		return importECJWK(jwk)
+		pub, err = importECJWK(jwk)
+	case "AKP":
+		if alg == "" || jwk.Priv != nil {
+			return nil, fmt.Errorf("AKP public key requires alg and forbids priv")
+		}
+		raw, decodeErr := Base64URLDecode(jwk.Pub)
+		if decodeErr != nil || Base64URLEncode(raw) != jwk.Pub {
+			return nil, fmt.Errorf("invalid AKP public key encoding")
+		}
+		pub, err = importMLDSAKey(alg, raw)
 	default:
 		return nil, fmt.Errorf("unsupported key type %q", jwk.Kty)
 	}
+	if err != nil {
+		return nil, err
+	}
+	if actual := publicKeyAlgorithm(pub); actual == "" || alg != "" && alg != actual {
+		return nil, fmt.Errorf("key type or curve does not match a supported algorithm")
+	}
+	return pub, nil
 }
 
 func importRSAJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
@@ -616,18 +650,11 @@ func importECJWK(jwk *jwkJSON) (crypto.PublicKey, error) {
 		return nil, fmt.Errorf("decoding EC y coordinate: %w", err)
 	}
 
-	var curve elliptic.Curve
-	switch jwk.Crv {
-	case "P-256":
-		curve = elliptic.P256()
-	case "P-384":
-		curve = elliptic.P384()
-	case "P-521":
-		curve = elliptic.P521()
-	default:
+	if jwk.Crv != "P-256" {
 		return nil, fmt.Errorf("unsupported EC curve %q", jwk.Crv)
 	}
 
+	curve := elliptic.P256()
 	size := (curve.Params().BitSize + 7) / 8
 	if len(xBytes) != size || len(yBytes) != size {
 		return nil, fmt.Errorf("invalid EC coordinate size")
