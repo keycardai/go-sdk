@@ -24,6 +24,10 @@ const maxRedirects = 10
 // hop. The error names the hop's scheme, host and port, and not its path or
 // query.
 //
+// The client removes the caller's Authorization header from every redirect
+// hop that does not carry a Keycard credential, including when the original
+// request is to an origin with no resource.
+//
 // To stop at the first redirect, set CheckRedirect to return
 // http.ErrUseLastResponse. Transport still removes placed query parameters
 // from the Location header.
