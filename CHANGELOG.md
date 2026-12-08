@@ -1,3 +1,11 @@
+## v0.49.0 (2026-12-08)
+
+### BREAKING CHANGE
+
+- feat(oauth)!: verify ML-DSA access tokens (#117)
+
+  OAuthKeyring.Key and JWKSOAuthKeyring.Key require the JWT algorithm after the key ID.
+
 ## v0.48.1 (2026-12-03)
 - fix(oauth): skip JWKS entries the keyring cannot use (SDK-190) (#114)
 - test(oauth): cover offline-access conformance (#113)
