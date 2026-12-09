@@ -3,10 +3,12 @@ package oauth
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -285,6 +287,7 @@ func TestAccessContextHTTPClient(t *testing.T) {
 		// Spec row 46b.
 		{clientCase{name: "hop back to the origin after leaving it", url: "/a/1",
 			allowRedirect: allowAllRedirects,
+			tokens:        map[string]*TokenResponse{testResource + "/a": keyToken("k")},
 			redirects: map[string]string{
 				"https://api.example/a/1": "https://other.example/x",
 				"https://other.example/x": "https://api.example/a/2",
@@ -293,6 +296,24 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://api.example/a/1", http.Header{"X-Api-Key": {"k"}}),
 				sent("https://other.example/x", http.Header{"Referer": {"https://api.example/a/1"}}),
 				sent("https://api.example/a/2", http.Header{"Referer": {"https://other.example/x"}}),
+			}},
+		// Spec row 46c.
+		{clientCase{name: "hop without the credential drops caller Authorization", url: "/a/1",
+			header:    http.Header{"Authorization": {"Bearer app"}, "authorization": {"Bearer mixed-case"}},
+			tokens:    map[string]*TokenResponse{testResource + "/a": keyToken("k")},
+			redirects: map[string]string{testResource + "/a/1": "/public", testResource + "/public": "/a/admin"}},
+			[]sentRequest{
+				sent(testResource+"/a/1", http.Header{"X-Api-Key": {"k"}}),
+				sent(testResource+"/public", http.Header{"Referer": {testResource + "/a/1"}}),
+				sent(testResource+"/a/admin", http.Header{"Referer": {testResource + "/public"}}),
+			}},
+		{clientCase{name: "same-origin hop from an unmatched request drops Authorization", url: "/public",
+			header:    http.Header{"Authorization": {"Bearer app"}},
+			tokens:    map[string]*TokenResponse{testResource + "/a": keyToken("k")},
+			redirects: map[string]string{testResource + "/public": "/a/1"}},
+			[]sentRequest{
+				sent(testResource+"/public", http.Header{"Authorization": {"Bearer app"}}),
+				sent(testResource+"/a/1", http.Header{"Referer": {testResource + "/public"}}),
 			}},
 		// Spec row 47.
 		{clientCase{name: "allowed hop drops the placed query parameter from Location", url: "/mcp",
@@ -356,7 +377,8 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		clientCase
 		wantSent []string
 		// wantReason is the reason of a *CredentialPlacementError.
-		wantReason CredentialPlacementReason
+		wantReason    CredentialPlacementReason
+		wantTokenType string
 		// wantAccess is the message of a *ResourceAccessError.
 		wantAccess string
 		// wantHop is the hop a redirect_refused message names.
@@ -365,11 +387,11 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		// Spec row 27.
 		{clientCase: clientCase{name: "Keycard-API-Key without method", url: "/x",
 			tokens: map[string]*TokenResponse{testResource: {AccessToken: key, TokenType: TokenTypeKeycardAPIKey}}},
-			wantReason: PlacementInvalidMethod},
+			wantReason: PlacementInvalidMethod, wantTokenType: TokenTypeKeycardAPIKey},
 		// Spec row 28.
 		{clientCase: clientCase{name: "http resource not loopback", url: "http://api.example/x",
 			tokens: map[string]*TokenResponse{"http://api.example": keyToken(key)}},
-			wantReason: PlacementInvalidOrigin},
+			wantReason: PlacementInvalidOrigin, wantTokenType: TokenTypeKeycardAPIKey},
 		// SetToken accepts a nil token. A request for it gets an error, not a
 		// panic.
 		{clientCase: clientCase{name: "nil token for an http resource not loopback", url: "http://api.example/x",
@@ -382,7 +404,7 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		// IPv4-mapped IPv6 address is not one of them.
 		{clientCase: clientCase{name: "IPv4-mapped loopback is not loopback", url: "http://[::ffff:127.0.0.1]/x",
 			tokens: map[string]*TokenResponse{"http://[::ffff:127.0.0.1]": keyToken(key)}},
-			wantReason: PlacementInvalidOrigin},
+			wantReason: PlacementInvalidOrigin, wantTokenType: TokenTypeKeycardAPIKey},
 		// Spec row 33c.
 		{clientCase: clientCase{name: "two resources tie", url: "/mcp/x",
 			tokens: map[string]*TokenResponse{testResource + "/mcp": keyToken(key), testResource + "/mcp/": keyToken(key)}},
@@ -390,6 +412,12 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		// Spec row 34.
 		{clientCase: clientCase{name: "resource error", url: "/x",
 			setup: func(ac *AccessContext) { ac.SetResourceError(testResource, ErrorDetail{Message: "exchange failed"}) }},
+			wantAccess: "exchange failed"},
+		// Spec row 34a.
+		{clientCase: clientCase{name: "resource error before origin validation", url: "http://api.example/x",
+			setup: func(ac *AccessContext) {
+				ac.SetResourceError("http://api.example", ErrorDetail{Message: "exchange failed"})
+			}},
 			wantAccess: "exchange failed"},
 		// Spec row 35.
 		{clientCase: clientCase{name: "global error, request on the origin", url: "/x",
@@ -464,7 +492,7 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 			wantSent: []string{"https://api.example/a"}, wantReason: PlacementInvalidPath},
 		// Spec row 51.
 		{clientCase: clientCase{name: "too many redirects", url: "/a", redirects: loop},
-			wantSent: loopSent, wantReason: PlacementTooManyRedirects},
+			wantSent: loopSent, wantReason: PlacementTooManyRedirects, wantTokenType: TokenTypeKeycardAPIKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sent, err := tc.send(t)
@@ -483,8 +511,8 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 			}
 			var ue *url.Error
 			for e := err; errors.As(e, &ue); e = ue.Err {
-				if strings.Contains(ue.URL, key) {
-					t.Errorf("*url.Error URL includes the key: %s", ue.URL)
+				if strings.Contains(ue.URL, key) || strings.Contains(ue.URL, "api_key") {
+					t.Errorf("*url.Error URL includes the key or the placed parameter: %s", ue.URL)
 				}
 			}
 
@@ -495,6 +523,13 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 				if !errors.As(err, &pe) || pe.Reason != tc.wantReason {
 					t.Fatalf("Do: got %v, want a %s *CredentialPlacementError", err, tc.wantReason)
 				}
+				wantTokenType := tc.wantTokenType
+				if tc.wantReason == PlacementRedirectRefused {
+					wantTokenType = TokenTypeKeycardAPIKey
+				}
+				if pe.TokenType != wantTokenType {
+					t.Errorf("token type: got %q, want %q", pe.TokenType, wantTokenType)
+				}
 			case tc.wantAccess != "":
 				if !errors.As(err, &ae) || ae.Message != tc.wantAccess {
 					t.Fatalf("Do: got %v, want a *ResourceAccessError %q", err, tc.wantAccess)
@@ -502,6 +537,21 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 			default:
 				if errors.As(err, &pe) || errors.As(err, &ae) {
 					t.Fatalf("Do: got %v, want a network error", err)
+				}
+				if !errors.As(err, &ue) || ue.Err == nil || !strings.Contains(err.Error(), "connection refused") {
+					t.Errorf("Do: got %v, want the connection error", err)
+				}
+			}
+			for i, r := range sent {
+				want := sentRequest{URL: r.URL, Header: http.Header{}}
+				if !strings.Contains(r.URL, "?api_key=") {
+					want.Header.Set("X-API-Key", "k")
+				}
+				if i > 0 {
+					want.Header.Set("Referer", sent[i-1].URL)
+				}
+				if !reflect.DeepEqual(r.Header, want.Header) {
+					t.Errorf("hop %d headers: got %v, want %v", i, r.Header, want.Header)
 				}
 			}
 			if tc.wantHop != "" {
@@ -520,7 +570,7 @@ func TestAccessContextHTTPClient_AllowRedirectArguments(t *testing.T) {
 		calls = append(calls, [2]string{from.String(), to.String()})
 		return DefaultAllowRedirect(from, to)
 	}
-	_, err := clientCase{
+	got, err := clientCase{
 		url:           "/a",
 		tokens:        map[string]*TokenResponse{testResource: queryToken("k")},
 		allowRedirect: record,
@@ -529,8 +579,16 @@ func TestAccessContextHTTPClient_AllowRedirectArguments(t *testing.T) {
 			"https://api.example/b": "https://other.example/c",
 		},
 	}.send(t)
-	if err == nil {
-		t.Fatal("Do: got nil error, want redirect_refused")
+	var pe *CredentialPlacementError
+	if !errors.As(err, &pe) || pe.Reason != PlacementRedirectRefused || pe.TokenType != TokenTypeKeycardAPIKey {
+		t.Fatalf("Do: got %v, want redirect_refused for %s", err, TokenTypeKeycardAPIKey)
+	}
+	wantSent := []sentRequest{
+		{URL: testResource + "/a?api_key=k", Header: http.Header{}},
+		{URL: testResource + "/b?api_key=k", Header: http.Header{"Referer": {testResource + "/a"}}},
+	}
+	if !reflect.DeepEqual(got, wantSent) {
+		t.Errorf("sent: got %v, want %v", got, wantSent)
 	}
 	want := [][2]string{
 		{"https://api.example/a", "https://api.example/b"},
@@ -566,6 +624,78 @@ func TestAccessContextHTTPClient_UsedAlone(t *testing.T) {
 
 // The response's Request is the caller's request. It does not have the placed
 // query parameter.
+func TestAccessContextHTTPClient_DotSegments(t *testing.T) {
+	for _, tc := range []struct {
+		target   string
+		direct   string // empty means invalid_path
+		redirect string // empty means invalid_path
+	}{
+		{"/a/./x", "", "/a/x"},
+		{"/a/../b/x", "", "/b/x"},
+		{"/a/%2e/x", "", ""},
+		{"/a/.%2E/x", "", ""},
+		{"/a/%2e%2E%2fb/x", "", ""},
+		{"/a/%2F..%2Fx", "", ""},
+		{"/a/%ff/%2e/x", "", ""},
+		{"/a/%ff/x", "/a/%ff/x", "/a/%ff/x"},
+		{"/a/%252e%252e/x", "/a/%252e%252e/x", "/a/%252e%252e/x"},
+		{"/a/%252f../x", "/a/%252f../x", "/a/%252f../x"},
+		{"/a/..b/x", "/a/..b/x", "/a/..b/x"},
+		{"/a/.;x", "/a/.;x", "/a/.;x"},
+		{"/a/x?ignored=%2e%2e%2f", "/a/x?ignored=%2e%2e%2f", "/a/x?ignored=%2e%2e%2f"},
+	} {
+		for _, redirect := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/redirect=%t", tc.target, redirect), func(t *testing.T) {
+				received := make(chan string, maxRedirects+1)
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					received <- r.RequestURI
+					if r.Header.Get("X-API-Key") != "k" {
+						t.Error("sent request did not carry the credential")
+					}
+					switch r.URL.Path {
+					case "/start":
+						w.Header().Set("Location", "/middle")
+						w.WriteHeader(http.StatusFound)
+					case "/middle":
+						w.Header().Set("Location", tc.target)
+						w.WriteHeader(http.StatusFound)
+					}
+				}))
+				defer server.Close()
+				client := NewAccessContextWithTokens(map[string]*TokenResponse{server.URL: keyToken("k")}).HTTPClient()
+				target, wantPath := tc.target, tc.direct
+				var want []string
+				if redirect {
+					target, wantPath = "/start", tc.redirect
+					want = append(want, "/start", "/middle")
+				}
+				resp, err := client.Get(server.URL + target)
+				if resp != nil {
+					resp.Body.Close()
+				}
+				if wantPath == "" {
+					var pe *CredentialPlacementError
+					if !errors.As(err, &pe) || pe.Reason != PlacementInvalidPath || pe.TokenType != "" {
+						t.Errorf("got %v, want invalid_path without a token type", err)
+					}
+				} else {
+					if err != nil {
+						t.Errorf("Get: %v", err)
+					}
+					want = append(want, wantPath)
+				}
+				var got []string
+				for len(received) > 0 {
+					got = append(got, <-received)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("request targets: got %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
 func TestAccessContextTransport_ResponseRequest(t *testing.T) {
 	resource := &fakeResource{redirects: map[string]string{"https://api.example/old": "/mcp"}}
 	ac := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: queryToken("the-api-key")})
@@ -581,6 +711,132 @@ func TestAccessContextTransport_ResponseRequest(t *testing.T) {
 	}
 	if got, want := resource.sent[len(resource.sent)-1].URL, "https://api.example/mcp?api_key=the-api-key"; got != want {
 		t.Errorf("sent URL: got %s, want %s", got, want)
+	}
+}
+
+func TestAccessContextHTTPClient_QueryCredentialNotInResponseHistory(t *testing.T) {
+	const credential = "placed-secret"
+	base := &fakeResource{redirects: map[string]string{
+		testResource + "/start":  "/middle?api_key=" + credential + "#fragment",
+		testResource + "/middle": "/end?keep=1&api_key=" + credential,
+	}}
+	client := NewAccessContextWithTokens(map[string]*TokenResponse{testResource: queryToken(credential)}).HTTPClient(
+		WithBaseTransport(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			resp, err := base.RoundTrip(r)
+			if resp != nil && r.URL.Path == "/end" {
+				resp.Header["Location"] = []string{"/safe?keep=2", "/fallback?api_key=" + credential}
+				resp.Header["location"] = []string{"/alternate?api_key=" + credential}
+			}
+			return resp, err
+		})),
+	)
+	resp, err := client.Get(testResource + "/start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	wantURLs := []string{testResource + "/end?keep=1", testResource + "/middle#fragment", testResource + "/start"}
+	wantLocations := [][]string{{"/safe?keep=2", "/fallback"}, {"/end?keep=1"}, {"/middle#fragment"}}
+	for i, wantURL := range wantURLs {
+		if resp == nil || resp.Request == nil {
+			t.Fatalf("history stopped at response %d", i)
+		}
+		if got := resp.Request.URL.String(); got != wantURL {
+			t.Errorf("response %d request URL: got %q, want %q", i, got, wantURL)
+		}
+		if got := resp.Header.Values("Location"); !slices.Equal(got, wantLocations[i]) {
+			t.Errorf("response %d Location: got %q, want %q", i, got, wantLocations[i])
+		}
+		if strings.Contains(fmt.Sprint(resp.Header, resp.Request.Header), credential) {
+			t.Errorf("response %d or its request header contains the placed credential", i)
+		}
+		resp = resp.Request.Response
+	}
+	if resp != nil {
+		t.Error("unexpected extra redirect history")
+	}
+	var sent []string
+	for _, req := range base.sent {
+		sent = append(sent, req.URL)
+		if strings.Contains(req.Header.Get("Referer"), credential) {
+			t.Error("placed credential sent in Referer")
+		}
+	}
+	if want := []string{
+		testResource + "/start?api_key=" + credential,
+		testResource + "/middle?api_key=" + credential + "#fragment",
+		testResource + "/end?keep=1&api_key=" + credential,
+	}; !slices.Equal(sent, want) {
+		t.Errorf("sent URLs: got %q, want %q", sent, want)
+	}
+}
+
+type trackedRequestBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *trackedRequestBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func TestAccessContextTransport_ClosesBodyOnRefusal(t *testing.T) {
+	body := &trackedRequestBody{Reader: strings.NewReader("payload")}
+	req, err := http.NewRequest(http.MethodPost, testResource+"/a/../b", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := &fakeResource{}
+	_, err = NewAccessContext().Transport(base).RoundTrip(req)
+	var pe *CredentialPlacementError
+	if !errors.As(err, &pe) || pe.Reason != PlacementInvalidPath || !body.closed || len(base.sent) != 0 {
+		t.Errorf("got %v, closed=%t, sent=%d; want invalid_path, closed body and no request", err, body.closed, len(base.sent))
+	}
+}
+
+func TestAccessContextHTTPClient_AmbiguousRedirect(t *testing.T) {
+	base := &fakeResource{redirects: map[string]string{testResource + "/start": "/target"}}
+	client := NewAccessContextWithTokens(map[string]*TokenResponse{
+		testResource: keyToken("root"), testResource + "/target": keyToken("one"), testResource + "/target/": keyToken("two"),
+	}).HTTPClient(WithBaseTransport(base))
+	_, err := client.Get(testResource + "/start")
+	var pe *CredentialPlacementError
+	if !errors.As(err, &pe) || pe.Reason != PlacementAmbiguousResource {
+		t.Fatalf("Get: got %v, want ambiguous_resource", err)
+	}
+	if len(base.sent) != 1 || base.sent[0].Header.Get("X-API-Key") != "root" {
+		t.Errorf("sent %v, want only the first request with its credential", base.sent)
+	}
+}
+
+func TestAccessContextHTTPClient_CookieRedirect(t *testing.T) {
+	for _, tc := range []struct{ cookie, want string }{
+		{"; session=caller; other=kept", "other=kept"},
+		{"session=caller", ""},
+	} {
+		t.Run(tc.cookie, func(t *testing.T) {
+			base := &fakeResource{redirects: map[string]string{
+				testResource + "/a/1": "/public",
+			}}
+			client := NewAccessContextWithTokens(map[string]*TokenResponse{
+				testResource + "/a": apiKeyToken("placed", `{"in":"cookie","name":"session"}`),
+			}).HTTPClient(WithBaseTransport(base))
+			req, err := http.NewRequest(http.MethodGet, testResource+"/a/1", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Cookie", tc.cookie)
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if len(base.sent) != 2 || !strings.HasSuffix(base.sent[0].Header.Get("Cookie"), "session=placed") ||
+				base.sent[1].Header.Get("Cookie") != tc.want {
+				t.Errorf("sent %v, want placed cookie on first request and %q on the hop", base.sent, tc.want)
+			}
+		})
 	}
 }
 

@@ -24,6 +24,10 @@ const maxRedirects = 10
 // hop. The error names the hop's scheme, host and port, and not its path or
 // query.
 //
+// The client removes the caller's Authorization header from every redirect
+// hop that does not carry a Keycard credential, including when the original
+// request is to an origin with no resource.
+//
 // To stop at the first redirect, set CheckRedirect to return
 // http.ErrUseLastResponse. Transport still removes placed query parameters
 // from the Location header.
@@ -66,7 +70,7 @@ func (ac *AccessContext) HTTPClient(opts ...HTTPClientOption) *http.Client {
 //
 //   - the *ResourceAccessError of a global error, for every request;
 //   - a *CredentialPlacementError with reason invalid_path for a path with a
-//     "." or ".." segment after one percent-decoding;
+//     "." or ".." segment after decoding %2E and %2F once;
 //   - a *CredentialPlacementError with reason ambiguous_resource when two
 //     resources tie for the longest path;
 //   - the *ResourceAccessError from Access for the resource;
@@ -76,9 +80,9 @@ func (ac *AccessContext) HTTPClient(opts ...HTTPClientOption) *http.Client {
 //
 // A redirect hop gets the credential only when it falls under the same
 // resource as the first request, and every earlier hop had the credential.
-// Transport removes every header, query parameter and cookie with the name of
-// a placed field from any other hop of that request. It removes placed query
-// parameters from the Location header of every response in a redirect chain
+// On a redirect hop without the credential, Transport removes Authorization
+// and every header, query parameter and cookie with the name of a placed field.
+// It removes placed query parameters from the Location header of every response in a redirect chain
 // that starts under a resource, whether or not that hop had the credential,
 // and from the URL of a *url.Error the base returns. The returned
 // response's Request is the request Transport was given, without the
@@ -134,6 +138,11 @@ func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p Token
 		return nil, p, err
 	}
 	if resource == "" {
+		if req.Response != nil {
+			out = req.Clone(req.Context())
+			takeHeader(out.Header, "Authorization")
+			return out, p, nil
+		}
 		return req, p, nil
 	}
 	token, err := t.ac.Access(resource)
@@ -157,6 +166,7 @@ func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p Token
 	if credentialed {
 		p.apply(out)
 	} else {
+		takeHeader(out.Header, "Authorization")
 		p.remove(out)
 	}
 	return out, p, nil
@@ -165,14 +175,22 @@ func (t *accessTransport) prepare(req *http.Request) (out *http.Request, p Token
 // checkRedirect is HTTPClient's CheckRedirect. allow is the allow-redirect
 // function.
 func (t *accessTransport) checkRedirect(allow func(from, to *url.URL) bool, req *http.Request, via []*http.Request) error {
-	if len(via) > maxRedirects {
-		return &CredentialPlacementError{Reason: PlacementTooManyRedirects, Message: "stopped after " + strconv.Itoa(maxRedirects) + " redirects"}
-	}
 	chain := make([]*url.URL, len(via))
 	for i, r := range via {
 		chain[i] = r.URL
 	}
 	resource, credentialed, err := t.route(chain)
+	if len(via) > maxRedirects {
+		var tokenType string
+		if credentialed {
+			token, _ := t.ac.Access(resource)
+			tokenType = tokenTypeOf(token)
+		}
+		return &CredentialPlacementError{
+			Reason: PlacementTooManyRedirects, TokenType: tokenType,
+			Message: "stopped after " + strconv.Itoa(maxRedirects) + " redirects",
+		}
+	}
 	if err != nil || !credentialed {
 		return err
 	}
@@ -302,11 +320,13 @@ func isUnreserved(c byte) bool {
 		c == '-' || c == '.' || c == '_' || c == '~'
 }
 
-// hasDotSegment reports whether u's path, percent-decoded once, has a "." or
-// ".." segment. Servers handle dot segments in different ways, so the
-// transport cannot tell which resource such a request goes to.
+var dotSegmentEscapes = strings.NewReplacer("%2E", ".", "%2e", ".", "%2F", "/", "%2f", "/")
+
+// hasDotSegment reports whether u's escaped path has a "." or ".." segment
+// after decoding %2E and %2F once. Servers handle dot segments in different
+// ways, so the transport cannot tell which resource such a request goes to.
 func hasDotSegment(u *url.URL) bool {
-	for _, seg := range strings.Split(u.Path, "/") {
+	for seg := range strings.SplitSeq(dotSegmentEscapes.Replace(u.EscapedPath()), "/") {
 		if seg == "." || seg == ".." {
 			return true
 		}
