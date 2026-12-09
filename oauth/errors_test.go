@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,35 @@ import (
 	"time"
 	"unicode/utf8"
 )
+
+// Spec rows 14 and 15 (token exchange): the permanent code set and typed classification agree.
+func TestPermanentErrorCodes(t *testing.T) {
+	want := map[string]struct{}{
+		"access_denied":              {},
+		"expired_token":              {},
+		"insufficient_authorization": {},
+		"invalid_client":             {},
+		"invalid_grant":              {},
+	}
+	codes := PermanentErrorCodes()
+	if !maps.Equal(codes, want) {
+		t.Fatalf("permanent codes: got %v, want %v", codes, want)
+	}
+	delete(codes, "invalid_grant")
+	for code := range want {
+		if e := (&OAuthError{Status: http.StatusBadRequest, ErrorCode: code}); e.Retryable() {
+			t.Errorf("%s: expected a permanent error", code)
+		}
+	}
+	if !maps.Equal(PermanentErrorCodes(), want) {
+		t.Fatal("changing the returned set changed the classifier")
+	}
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		if e := (&OAuthError{Status: status, ErrorCode: "invalid_grant"}); !e.Retryable() {
+			t.Errorf("HTTP %d invalid_grant: expected a retryable error", status)
+		}
+	}
+}
 
 // Spec row 6a: token-exchange and client-credentials denial preserves the reason.
 // Spec row 6b: token-exchange and client-credentials denial without a reason leaves it empty.

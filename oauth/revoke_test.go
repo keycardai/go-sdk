@@ -264,7 +264,7 @@ func TestRevokeToken_InvalidInput(t *testing.T) {
 }
 
 // Spec row 7: OAuth errors preserve the status, code and description.
-// Spec row 12: invalid_grant and unsupported_token_type are retryable per base.
+// Spec row 12: invalid_grant and unsupported_token_type follow base retryability.
 // Spec row 13: an exchanged access token produces unsupported_token_type.
 // Spec row 14: an access token without sid produces unsupported_token_type.
 // Spec row 15: a recognized token from another issuer produces unsupported_token_type.
@@ -275,7 +275,7 @@ func TestRevokeToken_OAuthErrors(t *testing.T) {
 		retryable  bool
 	}{
 		{"client authentication failed", "invalid_client", http.StatusUnauthorized, false},
-		{"token issued to another client", "invalid_grant", http.StatusBadRequest, true},
+		{"token issued to another client", "invalid_grant", http.StatusBadRequest, false},
 		{"exchanged access token with act", "unsupported_token_type", http.StatusBadRequest, true},
 		{"access token without sid", "unsupported_token_type", http.StatusBadRequest, true},
 		{"recognized token from another issuer", "unsupported_token_type", http.StatusBadRequest, true},

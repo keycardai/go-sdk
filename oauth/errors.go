@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 )
 
@@ -96,6 +97,19 @@ func (e *OAuthError) Error() string {
 
 func (e *OAuthError) Unwrap() error { return e.Err }
 
+var permanentErrorCodes = map[string]struct{}{
+	"access_denied":              {},
+	"expired_token":              {},
+	"insufficient_authorization": {},
+	"invalid_client":             {},
+	"invalid_grant":              {},
+}
+
+// PermanentErrorCodes returns a copy of the set of permanent OAuth error codes.
+func PermanentErrorCodes() map[string]struct{} {
+	return maps.Clone(permanentErrorCodes)
+}
+
 // Retryable reports whether repeating the request unchanged could succeed.
 func (e *OAuthError) Retryable() bool {
 	if e.Status == http.StatusTooManyRequests || e.Status >= http.StatusInternalServerError {
@@ -104,12 +118,8 @@ func (e *OAuthError) Retryable() bool {
 	if errors.Is(e.Err, ErrResponseBodyTooLarge) {
 		return e.Status >= http.StatusOK && e.Status < http.StatusMultipleChoices
 	}
-	switch e.ErrorCode {
-	case "access_denied", "expired_token", "insufficient_authorization", "invalid_client":
-		return false
-	default:
-		return true
-	}
+	_, permanent := permanentErrorCodes[e.ErrorCode]
+	return !permanent
 }
 
 // InvalidTokenError indicates the token is invalid (expired, malformed, or bad signature).
