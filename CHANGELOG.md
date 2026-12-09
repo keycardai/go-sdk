@@ -1,3 +1,9 @@
+## v0.50.0 (2026-12-09)
+
+### BREAKING CHANGE
+
+- fix(oauth)!: remove the caller's Authorization on every redirect hop (ECO-589) (#118)
+
 ## v0.49.0 (2026-12-08)
 
 ### BREAKING CHANGE
