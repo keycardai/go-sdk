@@ -54,7 +54,8 @@ type BearerAuthOption func(*bearerAuthConfig)
 
 type bearerAuthConfig struct {
 	requiredScopes []string
-	algorithms     oauth.JWTVerifierOption
+	algorithms     []string
+	algorithmsSet  bool
 	keyring        oauth.OAuthKeyring
 	resolveZone    func(host, target string) string
 	introspect     bool
@@ -72,8 +73,11 @@ func WithRequiredScopes(scopes ...string) BearerAuthOption {
 // WithBearerAlgorithms sets the JWT signing algorithm allowlist for
 // ResourceBinding.BearerAuth. Set the allowlist on a supplied verifier instead.
 func WithBearerAlgorithms(algorithms ...string) BearerAuthOption {
-	option := oauth.WithAlgorithms(slices.Clone(algorithms)...)
-	return func(cfg *bearerAuthConfig) { cfg.algorithms = option }
+	algorithms = slices.Clone(algorithms)
+	return func(cfg *bearerAuthConfig) {
+		cfg.algorithms = algorithms
+		cfg.algorithmsSet = true
+	}
 }
 
 // WithBearerKeyring supplies verification keys for ResourceBinding.BearerAuth.
@@ -107,6 +111,9 @@ func (b *ResourceBinding) BearerAuth(opts ...BearerAuthOption) (func(http.Handle
 	if b.multi && len(b.audiences) == 0 {
 		return nil, configurationError("multi_resource requires a nonempty audience list")
 	}
+	if cfg.algorithmsSet && len(cfg.algorithms) == 0 {
+		return nil, configurationError("WithBearerAlgorithms requires at least one algorithm")
+	}
 	issuers := []string{b.issuer}
 	if b.zones != nil {
 		issuers = b.trustedZoneIssuers()
@@ -120,8 +127,8 @@ func (b *ResourceBinding) BearerAuth(opts ...BearerAuthOption) (func(http.Handle
 		keyring = oauth.NewJWKSOAuthKeyring()
 	}
 	buildVerifier := func(issuers []string, audience oauth.JWTVerifierOption) (*JWTOAuthTokenVerifier, error) {
-		if cfg.algorithms != nil {
-			return newJWTOAuthTokenVerifier(keyring, issuers, audience, cfg.algorithms)
+		if cfg.algorithmsSet {
+			return newJWTOAuthTokenVerifier(keyring, issuers, audience, oauth.WithAlgorithms(cfg.algorithms...))
 		}
 		return newJWTOAuthTokenVerifier(keyring, issuers, audience)
 	}
@@ -189,7 +196,7 @@ func NewBearerAuth(verifier TokenVerifier, opts ...BearerAuthOption) (func(http.
 		return nil, configurationError("bearer authentication requires a non-nil TokenVerifier")
 	}
 	cfg := bearerOptions(opts)
-	if cfg.algorithms != nil {
+	if cfg.algorithmsSet {
 		return nil, configurationError("configure bearer algorithms on the supplied verifier")
 	}
 	var issuers []string
