@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,8 @@ type BearerAuthOption func(*bearerAuthConfig)
 
 type bearerAuthConfig struct {
 	requiredScopes []string
+	algorithms     []string
+	algorithmsSet  bool
 	keyring        oauth.OAuthKeyring
 	resolveZone    func(host, target string) string
 	introspect     bool
@@ -65,6 +68,16 @@ type bearerAuthConfig struct {
 // missing any is rejected with an insufficient-scope failure.
 func WithRequiredScopes(scopes ...string) BearerAuthOption {
 	return func(cfg *bearerAuthConfig) { cfg.requiredScopes = scopes }
+}
+
+// WithBearerAlgorithms sets the JWT signing algorithm allowlist for
+// ResourceBinding.BearerAuth. Set the allowlist on a supplied verifier instead.
+func WithBearerAlgorithms(algorithms ...string) BearerAuthOption {
+	algorithms = slices.Clone(algorithms)
+	return func(cfg *bearerAuthConfig) {
+		cfg.algorithms = algorithms
+		cfg.algorithmsSet = true
+	}
 }
 
 // WithBearerKeyring supplies verification keys for ResourceBinding.BearerAuth.
@@ -98,6 +111,9 @@ func (b *ResourceBinding) BearerAuth(opts ...BearerAuthOption) (func(http.Handle
 	if b.multi && len(b.audiences) == 0 {
 		return nil, configurationError("multi_resource requires a nonempty audience list")
 	}
+	if cfg.algorithmsSet && len(cfg.algorithms) == 0 {
+		return nil, configurationError("WithBearerAlgorithms requires at least one algorithm")
+	}
 	issuers := []string{b.issuer}
 	if b.zones != nil {
 		issuers = b.trustedZoneIssuers()
@@ -110,10 +126,16 @@ func (b *ResourceBinding) BearerAuth(opts ...BearerAuthOption) (func(http.Handle
 	if keyring == nil {
 		keyring = oauth.NewJWKSOAuthKeyring()
 	}
+	buildVerifier := func(issuers []string, audience oauth.JWTVerifierOption) (*JWTOAuthTokenVerifier, error) {
+		if cfg.algorithmsSet {
+			return newJWTOAuthTokenVerifier(keyring, issuers, audience, oauth.WithAlgorithms(cfg.algorithms...))
+		}
+		return newJWTOAuthTokenVerifier(keyring, issuers, audience)
+	}
 	if cfg.resolveZone != nil {
 		verifiers := make(map[string]*JWTOAuthTokenVerifier, len(b.zones))
 		for zone, id := range b.zones {
-			verifier, err := newJWTOAuthTokenVerifier(keyring, []string{b.zoneIssuers[zone]}, oauth.WithAudiences(id.value))
+			verifier, err := buildVerifier([]string{b.zoneIssuers[zone]}, oauth.WithAudiences(id.value))
 			if err != nil {
 				return nil, err
 			}
@@ -133,7 +155,7 @@ func (b *ResourceBinding) BearerAuth(opts ...BearerAuthOption) (func(http.Handle
 	if len(b.audiences) != 0 {
 		audienceOption = oauth.WithAudiences(b.audiences...)
 	}
-	verifier, err := newJWTOAuthTokenVerifier(keyring, issuers, audienceOption)
+	verifier, err := buildVerifier(issuers, audienceOption)
 	if err != nil {
 		return nil, err
 	}
@@ -150,8 +172,8 @@ func (b *ResourceBinding) BearerAuth(opts ...BearerAuthOption) (func(http.Handle
 // NewZoneTokenVerifier (single zone) or NewJWTOAuthTokenVerifier (custom keyring or
 // multiple issuers). On success it stores AuthInfo in the request context (read with
 // AuthInfoFromRequest); on failure it writes the appropriate WWW-Authenticate challenge
-// and HTTP status. It panics if verifier is nil or introspection configuration is
-// invalid. Use NewBearerAuth to return the configuration error instead.
+// and HTTP status. It panics if the configuration is invalid.
+// Use NewBearerAuth to return the configuration error instead.
 func RequireBearerAuth(verifier TokenVerifier, opts ...BearerAuthOption) func(http.Handler) http.Handler {
 	if verifier == nil {
 		panic("mcp: RequireBearerAuth requires a non-nil TokenVerifier")
@@ -164,7 +186,7 @@ func RequireBearerAuth(verifier TokenVerifier, opts ...BearerAuthOption) func(ht
 }
 
 // NewBearerAuth builds the same middleware as RequireBearerAuth and returns a
-// ConfigurationError for a nil verifier or invalid introspection configuration:
+// ConfigurationError for a nil verifier, WithBearerAlgorithms, or invalid introspection configuration:
 // a missing credential, a credential without client authentication, an
 // unkeyed credential without exactly one trusted issuer, or a trusted issuer
 // or credential zone key that is not an absolute HTTPS issuer URL. A custom
@@ -174,6 +196,9 @@ func NewBearerAuth(verifier TokenVerifier, opts ...BearerAuthOption) (func(http.
 		return nil, configurationError("bearer authentication requires a non-nil TokenVerifier")
 	}
 	cfg := bearerOptions(opts)
+	if cfg.algorithmsSet {
+		return nil, configurationError("configure bearer algorithms on the supplied verifier")
+	}
 	var issuers []string
 	if v, ok := verifier.(interface{ TrustedIssuers() []string }); cfg.introspect && ok {
 		issuers = v.TrustedIssuers()

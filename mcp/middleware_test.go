@@ -15,6 +15,22 @@ type mockTokenVerifier struct {
 	verifyFunc func(ctx context.Context, token string) (*AuthInfo, error)
 }
 
+func TestResourceBinding_BearerAuthRejectsEmptyAlgorithms(t *testing.T) {
+	binding := makeBinding(t, "https://issuer.example", WithResourceIdentifier("https://resource.example/mcp"))
+	_, err := binding.BearerAuth(WithBearerAlgorithms())
+	if cfgErr, ok := err.(*oauth.ConfigurationError); !ok || cfgErr.Message != "WithBearerAlgorithms requires at least one algorithm" {
+		t.Fatalf("expected empty algorithm ConfigurationError, got %v", err)
+	}
+}
+
+// Spec row 27 (bearer-token-verification-middleware): reject an allowlist with a supplied verifier.
+func TestNewBearerAuth_RejectsAlgorithmsWithVerifier(t *testing.T) {
+	_, err := NewBearerAuth(&mockTokenVerifier{}, WithBearerAlgorithms())
+	if _, ok := err.(*oauth.ConfigurationError); !ok {
+		t.Fatalf("expected ConfigurationError, got %v", err)
+	}
+}
+
 func (m *mockTokenVerifier) VerifyAccessToken(ctx context.Context, token string) (*AuthInfo, error) {
 	return m.verifyFunc(ctx, token)
 }
