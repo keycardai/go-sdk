@@ -1,3 +1,6 @@
+## v0.51.0 (2026-12-10)
+- feat(mcp): configure bearer signature algorithms (#121)
+
 ## v0.50.0 (2026-12-09)
 
 ### BREAKING CHANGE
