@@ -15,6 +15,14 @@ type mockTokenVerifier struct {
 	verifyFunc func(ctx context.Context, token string) (*AuthInfo, error)
 }
 
+// Spec row 27 (bearer-token-verification-middleware): reject an allowlist with a supplied verifier.
+func TestNewBearerAuth_RejectsAlgorithmsWithVerifier(t *testing.T) {
+	_, err := NewBearerAuth(&mockTokenVerifier{}, WithBearerAlgorithms())
+	if _, ok := err.(*oauth.ConfigurationError); !ok {
+		t.Fatalf("expected ConfigurationError, got %v", err)
+	}
+}
+
 func (m *mockTokenVerifier) VerifyAccessToken(ctx context.Context, token string) (*AuthInfo, error) {
 	return m.verifyFunc(ctx, token)
 }
