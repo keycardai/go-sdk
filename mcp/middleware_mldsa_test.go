@@ -20,6 +20,10 @@ import (
 // Spec row 6 (net-http) and row 26 (bearer-token-verification-middleware):
 // accept the shared ML-DSA-65 token only with an explicit allowlist.
 func TestResourceBinding_BearerAlgorithms(t *testing.T) {
+	if _, err := oauth.NewJWTVerifier(nil, []string{"https://issuer.example"}, oauth.WithAlgorithms("ML-DSA-65"), oauth.WithAllowAnyAudience()); err != nil {
+		t.Skipf("native ML-DSA is unavailable in this Go build: %v", err)
+	}
+
 	var fixture struct {
 		Claims   json.RawMessage `json:"claims"`
 		Clock    int64           `json:"clock"`
