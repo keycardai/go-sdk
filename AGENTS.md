@@ -55,6 +55,10 @@ Conventional commits, `type(scope): description`. Validated on PRs with `cz chec
 - The SPIFFE module has its own version in `spiffe/.cz.toml`. The SPIFFE step also runs when the root has nothing to release (cz bump exit 21), and the root is left untouched. On a push to main, `scripts/bump.py` bumps the root, then tags `spiffe/vX.Y.Z` when commits since the last SPIFFE tag touch `spiffe/`, with the increment taken from those commits. Keep the declared root requirement in `spiffe/go.mod` at a released root version that contains the OAuth APIs it uses.
 - Never hand-edit the root `.cz.toml` version, root release tags or `CHANGELOG.md`; the bump job owns them. A bad release is retracted in `go.mod` (see `retract v0.14.0`), not by editing tags.
 
+## Pull requests
+
+- Fill in the Docs impact line from `.github/pull_request_template.md`: `none` only when nothing an SDK user can see changed, otherwise a keycardai/docs PR or a Linear issue for the docs work. PRs opened through the API or `gh pr create --body` don't get the template, so copy the section into the body.
+
 ## Spec first
 
 - Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
