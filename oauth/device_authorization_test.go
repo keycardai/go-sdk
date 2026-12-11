@@ -1015,6 +1015,12 @@ func TestWaitForToken(t *testing.T) {
 			switch {
 			case tc.wantCode != "":
 				wantOAuthError(t, err, tc.wantCode)
+				if tc.wantCode == "invalid_grant" {
+					var oauthErr *OAuthError
+					if !errors.As(err, &oauthErr) || oauthErr.Status != http.StatusBadRequest || oauthErr.Retryable() {
+						t.Fatalf("expected non-retryable HTTP 400 invalid_grant, got %v", err)
+					}
+				}
 			case tc.wantHTTP != 0:
 				wantHTTPError(t, err, tc.wantHTTP)
 			case tc.wantNetwork:

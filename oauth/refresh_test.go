@@ -141,7 +141,7 @@ func TestRefreshAuthorization(t *testing.T) {
 			wantDiscovery: 0,
 			wantToken:     rotated,
 		},
-		"invalid_grant": {
+		"row 15: invalid_grant is permanent": {
 			req:  RefreshAuthorizationRequest{RefreshToken: "refresh-0", ClientID: "public-1"},
 			step: stepOAuthError("invalid_grant"),
 			wantForm: url.Values{
@@ -210,6 +210,12 @@ func TestRefreshAuthorization(t *testing.T) {
 			switch {
 			case tc.wantCode != "":
 				wantOAuthError(t, err, tc.wantCode)
+				if tc.wantCode == "invalid_grant" {
+					var oauthErr *OAuthError
+					if !errors.As(err, &oauthErr) || oauthErr.Status != http.StatusBadRequest || oauthErr.Retryable() {
+						t.Fatalf("expected non-retryable HTTP 400 invalid_grant, got %v", err)
+					}
+				}
 			case tc.wantHTTP != 0:
 				wantHTTPError(t, err, tc.wantHTTP)
 			case tc.wantNetwork:

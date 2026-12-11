@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -327,7 +328,9 @@ func TestTokenExchangeClient_AssertionCredential(t *testing.T) {
 	}
 }
 
+// Spec row 7 (base): HTTP 400 invalid_grant is permanent and is not retried.
 func TestTokenExchangeClient_ErrorResponse(t *testing.T) {
+	var tokenRequests atomic.Int32
 	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/.well-known/oauth-authorization-server":
@@ -336,6 +339,7 @@ func TestTokenExchangeClient_ErrorResponse(t *testing.T) {
 				"token_endpoint": "http://" + r.Host + "/token",
 			})
 		case "/token":
+			tokenRequests.Add(1)
 			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]string{
 				"error":             "invalid_grant",
@@ -363,6 +367,12 @@ func TestTokenExchangeClient_ErrorResponse(t *testing.T) {
 	}
 	if oauthErr.Message != "token expired" {
 		t.Errorf("message: got %q, want %q", oauthErr.Message, "token expired")
+	}
+	if oauthErr.Status != http.StatusBadRequest || oauthErr.Retryable() {
+		t.Errorf("status = %d, retryable = %v; want 400, false", oauthErr.Status, oauthErr.Retryable())
+	}
+	if got := tokenRequests.Load(); got != 1 {
+		t.Errorf("token requests: got %d, want one", got)
 	}
 }
 
