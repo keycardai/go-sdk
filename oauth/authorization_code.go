@@ -204,23 +204,14 @@ func exchangeCodeAtEndpoint(ctx context.Context, issuer, tokenEndpoint string, r
 
 	resp, err := httpClient.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("code exchange request failed: %w", err)
+		return nil, &NetworkError{Message: "code exchange request failed", Err: err}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, oauthErrorFromResponse(resp)
+		return nil, errorFromResponse(resp, "token endpoint")
 	}
 	return deserializeTokenResponse(resp)
-}
-
-// oauthErrorFromResponse converts a non-2xx token-endpoint response into an *OAuthError
-// when the body carries an RFC 6749 §5.2 error, or a generic error otherwise.
-func oauthErrorFromResponse(resp *http.Response) error {
-	if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
-		return oauthErr
-	}
-	return fmt.Errorf("token endpoint returned HTTP %d", resp.StatusCode)
 }
 
 // EphemeralCallbackPort, as CallbackPort, makes Authenticate bind an OS-assigned
