@@ -1,3 +1,6 @@
+## v0.51.1 (2026-12-12)
+- fix(oauth): keep the HTTP status on authorization-code exchange errors (SDK-264) (#123)
+
 ## v0.51.0 (2026-12-10)
 - feat(mcp): configure bearer signature algorithms (#121)
 
