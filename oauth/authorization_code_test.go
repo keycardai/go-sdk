@@ -799,3 +799,55 @@ func TestResolveIssuerFromChallenge_NoMetadata(t *testing.T) {
 		t.Error("expected an error when the challenge has no resource_metadata")
 	}
 }
+
+func TestExchangeAuthorizationCode_HTTPErrorWithoutOAuthBody(t *testing.T) {
+	for _, tc := range []struct {
+		status    int
+		retryable bool
+	}{
+		{http.StatusBadRequest, false},
+		{http.StatusTooManyRequests, true},
+		{http.StatusServiceUnavailable, true},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			as := newAuthServer()
+			defer as.Close()
+			as.tokenStatus = tc.status
+			as.tokenBody = "upstream unavailable"
+
+			_, err := ExchangeAuthorizationCode(context.Background(), as.URL, AuthorizationCodeExchangeRequest{
+				Code:         "auth-code",
+				CodeVerifier: "verifier",
+				RedirectURI:  "http://127.0.0.1:8765/callback",
+				ClientID:     "public-client",
+			}, WithAuthCodeHTTPClient(as.Client()))
+			var httpErr *HTTPError
+			if !errors.As(err, &httpErr) {
+				t.Fatalf("error: got %T %v, want *HTTPError", err, err)
+			}
+			if httpErr.Status != tc.status {
+				t.Errorf("status: got %d, want %d", httpErr.Status, tc.status)
+			}
+			if httpErr.Retryable() != tc.retryable {
+				t.Errorf("Retryable: got %v, want %v", httpErr.Retryable(), tc.retryable)
+			}
+		})
+	}
+}
+
+func TestExchangeAuthorizationCode_TransportFailureIsNetworkError(t *testing.T) {
+	as := newAuthServer()
+	issuer, client := as.URL, as.Client()
+	as.Close()
+
+	_, err := exchangeCodeAtEndpoint(context.Background(), issuer, issuer+"/token", AuthorizationCodeExchangeRequest{
+		Code:         "auth-code",
+		CodeVerifier: "verifier",
+		RedirectURI:  "http://127.0.0.1:8765/callback",
+		ClientID:     "public-client",
+	}, client)
+	var netErr *NetworkError
+	if !errors.As(err, &netErr) {
+		t.Fatalf("error: got %T %v, want *NetworkError", err, err)
+	}
+}
