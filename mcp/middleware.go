@@ -282,21 +282,6 @@ func bearerAuth(cfg bearerAuthConfig, introspection *bearerIntrospection, select
 				return
 			}
 
-			// Check required scopes
-			if len(cfg.requiredScopes) > 0 {
-				scopeSet := make(map[string]bool, len(authInfo.Scopes))
-				for _, s := range authInfo.Scopes {
-					scopeSet[s] = true
-				}
-				for _, required := range cfg.requiredScopes {
-					if !scopeSet[required] {
-						writeBearerChallenge(w, resourceMetadataURL, `error="insufficient_scope", error_description="Insufficient scope"`)
-						w.WriteHeader(http.StatusForbidden)
-						return
-					}
-				}
-			}
-
 			// Check expiry
 			if authInfo.ExpiresAt > 0 && authInfo.ExpiresAt < time.Now().Unix() {
 				writeBearerChallenge(w, resourceMetadataURL, `error="invalid_token", error_description="Token has expired"`)
@@ -315,6 +300,21 @@ func bearerAuth(cfg bearerAuthConfig, introspection *bearerIntrospection, select
 					writeBearerChallenge(w, resourceMetadataURL, `error="invalid_token", error_description="Token is inactive"`)
 					w.WriteHeader(http.StatusUnauthorized)
 					return
+				}
+			}
+
+			// Check required scopes
+			if len(cfg.requiredScopes) > 0 {
+				scopeSet := make(map[string]bool, len(authInfo.Scopes))
+				for _, s := range authInfo.Scopes {
+					scopeSet[s] = true
+				}
+				for _, required := range cfg.requiredScopes {
+					if !scopeSet[required] {
+						writeBearerChallenge(w, resourceMetadataURL, `error="insufficient_scope", error_description="Insufficient scope"`)
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
 				}
 			}
 

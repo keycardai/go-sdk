@@ -65,8 +65,8 @@ When the middleware trusts multiple zones, use a credential such as
 introspection enabled, every trusted issuer and credential zone key must be
 an absolute HTTPS issuer URL without user info, a query, or a fragment.
 
-Introspection runs only after local verification and required scope checks
-pass. Results are not cached. An inactive token returns a 401
+Introspection runs after local verification and before required scope checks.
+Results are not cached. An inactive token returns a 401
 `invalid_token` challenge. A missing credential for the verified zone or a
 failed introspection request returns 503 `temporarily_unavailable` without a
 challenge. Use `WithIntrospectionRequestTimeout` to shorten the default

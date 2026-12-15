@@ -276,17 +276,38 @@ func TestBearerIntrospection_RoutesByVerifiedIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 25 (bearer-token-verification-middleware): insufficient scope fails with 403 before introspection.
-func TestBearerIntrospection_SkipsInsufficientScope(t *testing.T) {
+// Spec rows 25, 25a and 25b (bearer-token-verification-middleware): introspection precedes the scope check.
+func TestBearerIntrospection_InsufficientScope(t *testing.T) {
 	key := bindingKey(t)
-	h := singleIntrospectionBinding(t, key, WithIntrospect(true), WithRequiredScopes("read"),
-		WithIntrospectionCredential(mustClientSecret(t, "app", "secret")),
-		WithIntrospectionHTTPClient(&http.Client{Transport: introspectionTransport(func(r *http.Request) (*http.Response, error) {
-			t.Errorf("unexpected request: %s", r.URL)
-			return nil, errors.New("unexpected request")
-		})}))
-	assertBindingResponse(t, sendBindingRequest(h, bindingMCP, bindingToken(t, key, bindingIssuer, bindingMCP), nil),
-		403, "insufficient_scope", bindingHost+protectedResourcePath+"/mcp")
+	token := bindingToken(t, key, bindingIssuer, bindingMCP)
+	for _, tc := range []struct {
+		row, body, challenge string
+		upstream, status     int
+	}{
+		{"25", `{"active":true}`, "insufficient_scope", 200, 403},
+		{"25a", `{"active":false}`, "invalid_token", 200, 401},
+		{"25b", `{"error":"server_error"}`, "", 500, 503},
+	} {
+		t.Run("row "+tc.row, func(t *testing.T) {
+			calls := 0
+			client := introspectionClient(t, func(r *http.Request) (*http.Response, error) {
+				calls++
+				checkIntrospectionForm(t, r, bindingIssuer, token, "app", "secret")
+				return introspectionResponse(tc.upstream, tc.body), nil
+			})
+			h := singleIntrospectionBinding(t, key, WithIntrospect(true), WithRequiredScopes("read"),
+				WithIntrospectionCredential(mustClientSecret(t, "app", "secret")), WithIntrospectionHTTPClient(client))
+			response := sendBindingRequest(h, bindingMCP, token, nil)
+			if tc.status == http.StatusServiceUnavailable {
+				assertUnavailable(t, response, false)
+			} else {
+				assertBindingResponse(t, response, tc.status, tc.challenge, bindingHost+protectedResourcePath+"/mcp")
+			}
+			if calls != 1 {
+				t.Errorf("introspection calls = %d, want 1", calls)
+			}
+		})
+	}
 }
 
 // Spec integration row 5 (bearer-token-verification-middleware), hermetic: a later audience passes local verification but the zone reports it inactive.
