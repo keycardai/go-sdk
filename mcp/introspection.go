@@ -16,7 +16,7 @@ import (
 )
 
 // WithIntrospect enables an uncached token introspection check after local
-// verification and scope checks. The default is false.
+// verification and before required scope checks. The default is false.
 func WithIntrospect(enabled bool) BearerAuthOption {
 	return func(cfg *bearerAuthConfig) { cfg.introspect = enabled }
 }
