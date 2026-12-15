@@ -1,3 +1,6 @@
+## v0.51.2 (2026-12-15)
+- fix(oauth, mcp): require HTTPS issuers for revocation and introspect before scope checks (#125)
+
 ## v0.51.1 (2026-12-12)
 - fix(oauth): keep the HTTP status on authorization-code exchange errors (SDK-264) (#123)
 
