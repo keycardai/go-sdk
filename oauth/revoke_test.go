@@ -175,23 +175,51 @@ func TestRevokeToken_ExplicitIssuerSelectsCredential(t *testing.T) {
 
 // Spec row 6: a missing endpoint is a configuration error and never triggers a fallback.
 func TestRevokeToken_MissingEndpoint(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/.well-known/oauth-authorization-server" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": "http://" + r.Host})
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": "https://" + r.Host})
 	}))
 	defer server.Close()
 
-	err := RevokeToken(context.Background(), server.URL, RevokeTokenRequest{ClientID: "client-a", Token: "test-token"})
+	err := RevokeToken(context.Background(), server.URL, RevokeTokenRequest{ClientID: "client-a", Token: "test-token"},
+		WithRevocationHTTPClient(server.Client()))
 	var cfg *ConfigurationError
 	if !errors.As(err, &cfg) || !strings.Contains(cfg.Message, "revocation_endpoint") {
 		t.Fatalf("want configuration error for missing endpoint, got %v", err)
 	}
 }
 
+// Spec row 5a: HTTP 204 is a typed HTTP error.
+func TestRevokeToken_RejectsNoContent(t *testing.T) {
+	calls, err := revokeWithResponse(t, "test-token", func() (*http.Response, error) {
+		return revocationTestResponse(http.StatusNoContent, ""), nil
+	})
+	var failure *HTTPError
+	if calls != 1 || !errors.As(err, &failure) || failure.Status != http.StatusNoContent {
+		t.Fatalf("want one request and HTTP 204 error, got %d requests and %v", calls, err)
+	}
+}
+
+// Spec row 6a: an HTTP issuer is rejected before discovery.
+func TestRevokeToken_RejectsPlaintextIssuer(t *testing.T) {
+	const issuer = "http://zone.example"
+	client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
+		t.Fatalf("unexpected request: %s %s", r.Method, r.URL)
+		return nil, nil
+	})}
+	err := RevokeToken(context.Background(), issuer, RevokeTokenRequest{ClientID: "client-a", Token: "test-token"},
+		WithRevocationHTTPClient(client))
+	var cfg *ConfigurationError
+	if !errors.As(err, &cfg) || !strings.Contains(cfg.Message, "issuer") {
+		t.Fatalf("want configuration error for issuer, got %v", err)
+	}
+}
+
+// Spec row 6b: an HTTP endpoint is rejected before revocation.
 func TestRevokeToken_RejectsPlaintextEndpoint(t *testing.T) {
 	md := &AuthorizationServerMetadata{
 		Issuer: "https://zone.example", RevocationEndpoint: "http://zone.example/revoke",

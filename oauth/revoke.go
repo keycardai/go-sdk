@@ -109,8 +109,9 @@ func RevokeToken(ctx context.Context, issuer string, req RevokeTokenRequest, opt
 	if err != nil {
 		return err
 	}
-	if err := checkEndpoint("issuer", issuer); err != nil {
-		return err
+	issuerURL, err := url.Parse(issuer)
+	if err != nil || issuerURL.Scheme != "https" || issuerURL.Hostname() == "" {
+		return &ConfigurationError{Message: "issuer must be an absolute HTTPS URL"}
 	}
 	md := cfg.metadata
 	if md == nil {
