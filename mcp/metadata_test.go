@@ -3,8 +3,10 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -255,6 +257,37 @@ func TestAuthMetadataHandler_RejectsNonLoopbackIssuer(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, discoveryPath, nil))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+}
+
+// Spec row 12c (base): the metadata proxy does not follow redirects from the authorization server.
+func TestAuthMetadataHandler_DoesNotFollowRedirects(t *testing.T) {
+	const redirectTarget = "https://other.example/redirected"
+	var requests, redirectHits int
+	client := &http.Client{Transport: introspectionTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == redirectTarget {
+			redirectHits++
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(`{"issuer":"https://other.example"}`)),
+			}, nil
+		}
+		requests++
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {redirectTarget}},
+			Body:       http.NoBody,
+		}, nil
+	})}
+	handler := AuthMetadataHandler(WithIssuer("https://issuer.example"), WithMetadataHTTPClient(client))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, discoveryPath, nil))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadGateway)
+	}
+	if requests != 1 || redirectHits != 0 {
+		t.Fatalf("requests = %d, redirectHits = %d; want 1, 0", requests, redirectHits)
 	}
 }
 

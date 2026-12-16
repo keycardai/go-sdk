@@ -226,7 +226,7 @@ func (c *ClientCredentialsClient) RequestToken(ctx context.Context, req ClientCr
 		if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
 			return nil, oauthErr
 		}
-		return nil, fmt.Errorf("client credentials request failed (HTTP %d)", resp.StatusCode)
+		return nil, &HTTPError{Message: "client credentials request failed", Status: resp.StatusCode}
 	}
 
 	return deserializeTokenResponse(resp)

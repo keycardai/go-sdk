@@ -330,7 +330,7 @@ func (c *TokenExchangeClient) ExchangeToken(ctx context.Context, req TokenExchan
 		if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
 			return nil, oauthErr
 		}
-		return nil, fmt.Errorf("token exchange failed (HTTP %d)", resp.StatusCode)
+		return nil, &HTTPError{Message: "token exchange failed", Status: resp.StatusCode}
 	}
 
 	return deserializeTokenResponse(resp)
