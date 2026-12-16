@@ -219,18 +219,55 @@ func authorizationServerTestClient(t *testing.T, issuer, rejectedEndpoint, rejec
 	})}, &discovery, &requests
 }
 
-func TestAuthorizationServerURL_RejectsNonLoopbackRedirect(t *testing.T) {
+// Spec row 12c (base): authorization server requests do not follow redirects and return a typed HTTP error.
+func TestAuthorizationServerURL_DoesNotFollowRedirects(t *testing.T) {
 	const issuer = "https://zone.example"
-	var requests int
-	client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
-		requests++
-		resp := revocationTestResponse(http.StatusFound, "")
-		resp.Header.Set("Location", "http://zone.example/redirected")
-		return resp, nil
-	})}
-	_, err := FetchAuthorizationServerMetadata(t.Context(), issuer, WithDiscoveryHTTPClient(client))
-	var configErr *ConfigurationError
-	if !errors.As(err, &configErr) || requests != 1 {
-		t.Fatalf("error = %v, requests = %d; want configuration error and only the initial request", err, requests)
+	const redirectTarget = "https://other.example/redirected"
+
+	for _, op := range authorizationServerOperations(t) {
+		if op.endpoint == "authorization_endpoint" {
+			continue
+		}
+		t.Run(op.name, func(t *testing.T) {
+			md := map[string]string{
+				"issuer":                        issuer,
+				"authorization_endpoint":        issuer + "/authorization_endpoint",
+				"token_endpoint":                issuer + "/token_endpoint",
+				"device_authorization_endpoint": issuer + "/device_authorization_endpoint",
+				"revocation_endpoint":           issuer + "/revocation_endpoint",
+				"introspection_endpoint":        issuer + "/introspection_endpoint",
+				"registration_endpoint":         issuer + "/registration_endpoint",
+				"userinfo_endpoint":             issuer + "/userinfo_endpoint",
+				"jwks_uri":                      issuer + "/jwks_uri",
+			}
+			metadata, err := json.Marshal(md)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var endpointHits, redirectHits atomic.Int32
+			client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.String() == redirectTarget {
+					redirectHits.Add(1)
+					return revocationTestResponse(http.StatusOK, `{}`), nil
+				}
+				if op.endpoint != "" && r.URL.Path == authorizationServerDiscoveryPath {
+					return revocationTestResponse(http.StatusOK, string(metadata)), nil
+				}
+				endpointHits.Add(1)
+				resp := revocationTestResponse(http.StatusFound, "")
+				resp.Header.Set("Location", redirectTarget)
+				return resp, nil
+			})}
+
+			err = op.run(t.Context(), issuer, client)
+			var httpErr *HTTPError
+			if !errors.As(err, &httpErr) || httpErr.Status != http.StatusFound {
+				t.Fatalf("want *HTTPError with status 302, got %T (%v)", err, err)
+			}
+			if endpointHits.Load() != 1 || redirectHits.Load() != 0 {
+				t.Fatalf("endpoint hits = %d, redirect hits = %d; want 1, 0", endpointHits.Load(), redirectHits.Load())
+			}
+		})
 	}
 }

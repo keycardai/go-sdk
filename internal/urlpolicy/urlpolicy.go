@@ -1,7 +1,6 @@
 package urlpolicy
 
 import (
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -40,24 +39,14 @@ func Valid(u *url.URL) bool {
 	}
 }
 
-// Do sends req, applying the URL policy to it and to any redirect followed by client.
+// Do sends req after checking its URL against the policy, without following redirects.
 func Do(client *http.Client, req *http.Request, invalid func() error) (*http.Response, error) {
 	if !Valid(req.URL) {
 		return nil, invalid()
 	}
 	checked := *client
-	checked.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if client.CheckRedirect != nil {
-			if err := client.CheckRedirect(next, via); err != nil {
-				return err
-			}
-		} else if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
-		}
-		if !Valid(next.URL) {
-			return invalid()
-		}
-		return nil
+	checked.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
 	return checked.Do(req)
 }
