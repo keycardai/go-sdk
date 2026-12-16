@@ -71,8 +71,9 @@ func (r TokenExchangeRequest) LogValue() slog.Value { return r.printed().LogValu
 type TokenResponse struct {
 	AccessToken string `json:"access_token"`
 	// TokenType names the kind of credential: Bearer, Basic, Keycard-API-Key
-	// or Keycard-Password. It is kept as received, and is Bearer when the
-	// response has no token_type. NewTokenPresentation refuses any other value.
+	// or Keycard-Password. Token endpoint responses keep it as received, with
+	// Bearer for an absent or null token_type. NewTokenPresentation uses Bearer
+	// for an empty value and refuses unknown types.
 	TokenType string `json:"token_type"`
 	// ExpiresIn is the token's lifetime in seconds, or nil when the response
 	// carried none, so that 0 means only a token that has already expired. A
@@ -386,7 +387,8 @@ func serializeTokenExchangeRequest(req TokenExchangeRequest) url.Values {
 // deserializeTokenResponse parses a token endpoint response. A member with the
 // wrong JSON type is ignored, except token_type: a token_type that is not a
 // JSON string or null fails the parse (RFC 6749 section 5.1 and appendix A.13).
-// token_type, user_id, username and method are kept as received.
+// token_type, user_id, username and method are kept as received, with Bearer
+// for an absent or null token_type.
 // NewTokenPresentation checks them.
 func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 	data, err := readBoundedBody(resp.Body)
@@ -414,14 +416,11 @@ func deserializeTokenResponse(resp *http.Response) (*TokenResponse, error) {
 		return nil, fmt.Errorf("token response access_token contains a control character")
 	}
 
-	var tokenType string
+	tokenType := TokenTypeBearer
 	if v, ok := raw["token_type"]; ok && string(v) != "null" {
 		if err := json.Unmarshal(v, &tokenType); err != nil {
 			return nil, fmt.Errorf("token response token_type is not a string")
 		}
-	}
-	if tokenType == "" {
-		tokenType = TokenTypeBearer
 	}
 
 	result := &TokenResponse{

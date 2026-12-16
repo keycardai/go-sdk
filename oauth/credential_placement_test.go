@@ -406,7 +406,7 @@ func TestCredentialPlacementError_Retryable(t *testing.T) {
 	}
 }
 
-// Token Exchange rows 28 to 31 (specs/oauth-client/token-exchange.md) and
+// Token Exchange rows 28 to 31c (specs/oauth-client/token-exchange.md) and
 // Client Credentials rows 5a to 5c. Each case runs through both grants against
 // a token endpoint that answers with body.
 func TestTokenResponse_PlacementMembers(t *testing.T) {
@@ -416,7 +416,8 @@ func TestTokenResponse_PlacementMembers(t *testing.T) {
 		body string
 		want TokenResponse
 		// wantErr is a substring of the error both grants return.
-		wantErr string
+		wantErr           string
+		wantAuthorization string
 	}{
 		// Token Exchange row 28, Client Credentials row 5a.
 		{
@@ -459,6 +460,13 @@ func TestTokenResponse_PlacementMembers(t *testing.T) {
 			body: `{"access_token":"t","token_type":null}`,
 			want: TokenResponse{AccessToken: "t", TokenType: TokenTypeBearer},
 		},
+		// Spec row 31c: an empty token_type is kept, and placement sends it as Bearer.
+		{
+			name:              "empty token_type is preserved and placed as Bearer",
+			body:              `{"access_token":"t","token_type":""}`,
+			want:              TokenResponse{AccessToken: "t", TokenType: ""},
+			wantAuthorization: "Bearer t",
+		},
 		// RFC 6749 section 5.1 and appendix A.13: token_type is a JSON string.
 		{name: "number token_type", body: `{"access_token":"t","token_type":5}`, wantErr: "token_type is not a string"},
 		{name: "object token_type", body: `{"access_token":"t","token_type":{}}`, wantErr: "token_type is not a string"},
@@ -498,6 +506,18 @@ func TestTokenResponse_PlacementMembers(t *testing.T) {
 				}
 				if !reflect.DeepEqual(*got, tc.want) {
 					t.Errorf("got %+v method %s, want %+v method %s", *got, got.Method, tc.want, tc.want.Method)
+				}
+				if tc.wantAuthorization != "" {
+					presentation, err := NewTokenPresentation(got)
+					if err != nil {
+						t.Fatal(err)
+					}
+					req := httptest.NewRequest(http.MethodGet, "https://resource.example/", nil)
+					req.Header.Set("Authorization", "Bearer app")
+					presentation.apply(req)
+					if got := req.Header.Values("Authorization"); !reflect.DeepEqual(got, []string{tc.wantAuthorization}) {
+						t.Errorf("Authorization = %q, want [%q]", got, tc.wantAuthorization)
+					}
 				}
 			})
 		}
