@@ -1,3 +1,6 @@
+## v0.53.0 (2026-12-16)
+- feat(oauth): accept pre-discovered metadata in token clients (SDK-266) (#131)
+
 ## v0.52.2 (2026-12-16)
 - fix(oauth): reject redirects before parsing OAuth responses (SDK-260) (#130)
 
