@@ -1,3 +1,6 @@
+## v0.52.1 (2026-12-16)
+- fix(oauth): do not follow authorization server redirects (SDK-260) (#129)
+
 ## v0.52.0 (2026-12-16)
 
 ### BREAKING CHANGE
