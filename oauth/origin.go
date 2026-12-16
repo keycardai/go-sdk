@@ -32,6 +32,10 @@ func doAuthorizationRequest(client *http.Client, req *http.Request) (*http.Respo
 	})
 }
 
+func isRedirectStatus(status int) bool {
+	return status >= http.StatusMultipleChoices && status < http.StatusBadRequest
+}
+
 // originOf returns the scheme, host and port of u, with ASCII letters in scheme
 // and host lowercased and the default port filled in for http and https, so two
 // URLs share an origin exactly when their originOf values are equal. A

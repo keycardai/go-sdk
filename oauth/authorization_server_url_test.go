@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const authorizationServerDiscoveryPath = "/.well-known/oauth-authorization-server"
@@ -221,6 +223,25 @@ func authorizationServerTestClient(t *testing.T, issuer, rejectedEndpoint, rejec
 
 // Spec row 12c (base): authorization server requests do not follow redirects and return a typed HTTP error.
 func TestAuthorizationServerURL_DoesNotFollowRedirects(t *testing.T) {
+	testAuthorizationServerRedirect(t, http.StatusFound, func() io.Reader { return http.NoBody })
+}
+
+// Spec row 12c (base): an OAuth error body on a 302 does not change the HTTP error.
+func TestAuthorizationServerURL_RedirectWithOAuthErrorBody(t *testing.T) {
+	testAuthorizationServerRedirect(t, http.StatusFound, func() io.Reader {
+		return strings.NewReader(`{"error":"invalid_request"}`)
+	})
+}
+
+// Spec row 12c (base): a 3xx without a Location or a readable body is still a typed HTTP error.
+func TestAuthorizationServerURL_ThreeXXIgnoresBody(t *testing.T) {
+	testAuthorizationServerRedirect(t, http.StatusNotModified, func() io.Reader {
+		return errReader{errors.New("unreadable response body")}
+	})
+}
+
+func testAuthorizationServerRedirect(t *testing.T, status int, body func() io.Reader) {
+	t.Helper()
 	const issuer = "https://zone.example"
 	const redirectTarget = "https://other.example/redirected"
 
@@ -255,18 +276,60 @@ func TestAuthorizationServerURL_DoesNotFollowRedirects(t *testing.T) {
 					return revocationTestResponse(http.StatusOK, string(metadata)), nil
 				}
 				endpointHits.Add(1)
-				resp := revocationTestResponse(http.StatusFound, "")
-				resp.Header.Set("Location", redirectTarget)
+				resp := revocationTestResponse(status, "")
+				resp.Body = io.NopCloser(body())
+				if status == http.StatusFound {
+					resp.Header.Set("Location", redirectTarget)
+				}
 				return resp, nil
 			})}
 
 			err = op.run(t.Context(), issuer, client)
 			var httpErr *HTTPError
-			if !errors.As(err, &httpErr) || httpErr.Status != http.StatusFound {
-				t.Fatalf("want *HTTPError with status 302, got %T (%v)", err, err)
+			if !errors.As(err, &httpErr) || httpErr.Status != status {
+				t.Fatalf("want *HTTPError with status %d, got %T (%v)", status, err, err)
 			}
 			if endpointHits.Load() != 1 || redirectHits.Load() != 0 {
 				t.Fatalf("endpoint hits = %d, redirect hits = %d; want 1, 0", endpointHits.Load(), redirectHits.Load())
+			}
+		})
+	}
+}
+
+// Spec row 12c (base): a redirect from the token endpoint stops device polling even with a poll error body.
+func TestWaitForToken_StopsOnRedirect(t *testing.T) {
+	const issuer = "https://zone.example"
+	const redirectTarget = "https://other.example/redirected"
+	for _, code := range []string{"authorization_pending", "slow_down"} {
+		t.Run(code, func(t *testing.T) {
+			var polls, redirectHits int
+			client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.String() == redirectTarget {
+					redirectHits++
+					return revocationTestResponse(http.StatusOK, `{}`), nil
+				}
+				polls++
+				if polls > 1 {
+					return revocationTestResponse(http.StatusOK, `{"access_token":"access","token_type":"Bearer"}`), nil
+				}
+				resp := revocationTestResponse(http.StatusFound, fmt.Sprintf(`{"error":%q}`, code))
+				resp.Header.Set("Location", redirectTarget)
+				return resp, nil
+			})}
+			clock := newFakeDeviceClock()
+			c := mustDeviceClient(t, issuer, WithDevicePublicClient("client"), WithDeviceHTTPClient(client),
+				WithDeviceClock(clock), WithDeviceMetadata(&AuthorizationServerMetadata{
+					Issuer: issuer, TokenEndpoint: issuer + "/token", DeviceAuthorizationEndpoint: issuer + "/device",
+				}))
+			token, err := c.WaitForToken(t.Context(), DeviceAuthorization{
+				DeviceCode: "device", Interval: 5, ExpiresAt: clock.Now().Add(time.Minute),
+			})
+			var httpErr *HTTPError
+			if !errors.As(err, &httpErr) || httpErr.Status != http.StatusFound || token != nil {
+				t.Errorf("want nil token and *HTTPError with status 302; got token=%v, err=%T (%v)", token, err, err)
+			}
+			if polls != 1 || redirectHits != 0 {
+				t.Errorf("token endpoint hits = %d, redirect hits = %d; want 1, 0", polls, redirectHits)
 			}
 		})
 	}
