@@ -1,3 +1,6 @@
+## v0.52.2 (2026-12-16)
+- fix(oauth): reject redirects before parsing OAuth responses (SDK-260) (#130)
+
 ## v0.52.1 (2026-12-16)
 - fix(oauth): do not follow authorization server redirects (SDK-260) (#129)
 
