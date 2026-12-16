@@ -137,9 +137,16 @@ type tokenExchangeConfig struct {
 	credential     ApplicationCredential
 	actor          IdentityTokenSource
 	httpClient     *http.Client
+	metadata       *AuthorizationServerMetadata
 	discoveryTTL   time.Duration
 	negativeTTL    time.Duration
 	requestTimeout time.Duration
+}
+
+// WithTokenExchangeMetadata supplies authorization server metadata without discovery.
+// The issuer argument may be empty. The caller refreshes the metadata.
+func WithTokenExchangeMetadata(metadata *AuthorizationServerMetadata) TokenExchangeClientOption {
+	return func(cfg *tokenExchangeConfig) { cfg.metadata = metadata }
 }
 
 // WithClientCredentials sets the client ID and secret for HTTP basic auth.
@@ -199,15 +206,15 @@ func WithTokenExchangeNegativeTTL(d time.Duration) TokenExchangeClientOption {
 }
 
 // TokenExchangeClient performs RFC 8693 token exchange against an OAuth authorization server.
-// It lazily discovers the token endpoint via OAuth metadata and caches it for the
-// discovery TTL; concurrent callers share one discovery fetch.
+// Without supplied metadata it lazily discovers the token endpoint and caches it
+// for the discovery TTL; concurrent callers share one discovery fetch.
 //
 // String, GoString, and LogValue show the issuer, the client ID, and the types of
 // the credential and the actor token source.
 type TokenExchangeClient struct {
 	issuerURL string
 	cfg       tokenExchangeConfig
-	endpoint  tokenEndpointResolver
+	endpoint  *tokenEndpointResolver
 }
 
 func (c *TokenExchangeClient) printed() printed.Struct {
@@ -245,10 +252,11 @@ func NewTokenExchangeClient(issuerURL string, opts ...TokenExchangeClientOption)
 		opt(&cfg)
 	}
 
+	endpoint := newTokenEndpointResolver(issuerURL, cfg.metadata, cfg.httpClient, cfg.discoveryTTL, cfg.negativeTTL, cfg.requestTimeout)
 	return &TokenExchangeClient{
-		issuerURL: issuerURL,
+		issuerURL: endpoint.issuer,
 		cfg:       cfg,
-		endpoint:  newTokenEndpointResolver(issuerURL, cfg.httpClient, cfg.discoveryTTL, cfg.negativeTTL, cfg.requestTimeout),
+		endpoint:  endpoint,
 	}
 }
 
@@ -266,6 +274,9 @@ func (c *TokenExchangeClient) TokenEndpoint(ctx context.Context) (string, error)
 // returns a WorkloadIdentityConfigurationError or WorkloadIdentityRuntimeError
 // before any request to the authorization server.
 func (c *TokenExchangeClient) ExchangeToken(ctx context.Context, req TokenExchangeRequest) (*TokenResponse, error) {
+	if c.endpoint.configErr != nil {
+		return nil, c.endpoint.configErr
+	}
 	auth := &ClientAuth{ClientID: c.cfg.clientID, ClientSecret: c.cfg.clientSecret}
 	if c.cfg.credential != nil {
 		auth = c.cfg.credential.Auth(c.issuerURL)
@@ -327,8 +338,10 @@ func (c *TokenExchangeClient) ExchangeToken(ctx context.Context, req TokenExchan
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
-			return nil, oauthErr
+		if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+			if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
+				return nil, oauthErr
+			}
 		}
 		return nil, &HTTPError{Message: "token exchange failed", Status: resp.StatusCode}
 	}

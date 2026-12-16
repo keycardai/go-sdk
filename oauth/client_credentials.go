@@ -55,9 +55,16 @@ type clientCredentialsConfig struct {
 	basicAuthSet   bool
 	credential     ApplicationCredential
 	httpClient     *http.Client
+	metadata       *AuthorizationServerMetadata
 	discoveryTTL   time.Duration
 	negativeTTL    time.Duration
 	requestTimeout time.Duration
+}
+
+// WithCCMetadata supplies authorization server metadata without discovery.
+// The issuer argument may be empty. The caller refreshes the metadata.
+func WithCCMetadata(metadata *AuthorizationServerMetadata) ClientCredentialsClientOption {
+	return func(cfg *clientCredentialsConfig) { cfg.metadata = metadata }
 }
 
 // WithCCBasicAuth sets the client ID and secret for HTTP basic auth.
@@ -111,7 +118,7 @@ func WithCCNegativeTTL(d time.Duration) ClientCredentialsClientOption {
 type ClientCredentialsClient struct {
 	issuerURL string
 	cfg       clientCredentialsConfig
-	endpoint  tokenEndpointResolver
+	endpoint  *tokenEndpointResolver
 	configErr error
 }
 
@@ -154,10 +161,11 @@ func NewClientCredentialsClient(issuerURL string, opts ...ClientCredentialsClien
 	if cfg.credential != nil && cfg.basicAuthSet {
 		configErr = &ConfigurationError{Message: "use either WithCCCredential or WithCCBasicAuth, not both"}
 	}
+	endpoint := newTokenEndpointResolver(issuerURL, cfg.metadata, cfg.httpClient, cfg.discoveryTTL, cfg.negativeTTL, cfg.requestTimeout)
 	return &ClientCredentialsClient{
-		issuerURL: issuerURL,
+		issuerURL: endpoint.issuer,
 		cfg:       cfg,
-		endpoint:  newTokenEndpointResolver(issuerURL, cfg.httpClient, cfg.discoveryTTL, cfg.negativeTTL, cfg.requestTimeout),
+		endpoint:  endpoint,
 		configErr: configErr,
 	}
 }
@@ -223,8 +231,10 @@ func (c *ClientCredentialsClient) RequestToken(ctx context.Context, req ClientCr
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
-			return nil, oauthErr
+		if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+			if oauthErr := parseOAuthErrorResponse(resp); oauthErr != nil {
+				return nil, oauthErr
+			}
 		}
 		return nil, &HTTPError{Message: "client credentials request failed", Status: resp.StatusCode}
 	}
