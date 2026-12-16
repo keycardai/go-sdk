@@ -82,7 +82,8 @@ func WithRevocationRequestTimeout(d time.Duration) RevocationOption {
 // HTTP 200 succeeds without reading a body, including for unknown, expired,
 // or already revoked tokens. Keycard revokes the session when the token
 // identifies a revocable session. Invalid inputs or a missing endpoint return
-// a [ConfigurationError]. OAuth errors are returned as [OAuthError].
+// a [ConfigurationError]. A 3xx response is an [HTTPError] regardless of its
+// body. OAuth errors are returned as [OAuthError].
 func RevokeToken(ctx context.Context, issuer string, req RevokeTokenRequest, opts ...RevocationOption) error {
 	cfg := revocationConfig{httpClient: http.DefaultClient, requestTimeout: defaultFetchTimeout}
 	for _, opt := range opts {
@@ -164,6 +165,9 @@ func RevokeToken(ctx context.Context, issuer string, req RevokeTokenRequest, opt
 
 	if resp.StatusCode == http.StatusOK {
 		return nil
+	}
+	if isRedirectStatus(resp.StatusCode) {
+		return &HTTPError{Message: "revocation endpoint returned an error", Status: resp.StatusCode}
 	}
 	data, err := readBoundedBody(resp.Body)
 	if errors.Is(err, ErrResponseBodyTooLarge) {

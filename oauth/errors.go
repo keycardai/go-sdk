@@ -275,10 +275,13 @@ func (e *UserInfoFetchError) Unwrap() error { return e.Err }
 func (*UserInfoFetchError) keycardError()   {}
 
 // parseOAuthErrorResponse parses an RFC 6749 section 5.2 error response from an
-// authorization server. It returns an *OAuthError when the body is JSON carrying an
-// "error" field, or nil otherwise so the caller can fall back to a generic HTTP error.
-// It does not close resp.Body.
+// authorization server. It returns nil without reading a 3xx response so the
+// caller can return an *HTTPError. It returns an *OAuthError for an oversized
+// body or JSON carrying an "error" field, or nil otherwise. It does not close resp.Body.
 func parseOAuthErrorResponse(resp *http.Response) *OAuthError {
+	if isRedirectStatus(resp.StatusCode) {
+		return nil
+	}
 	data, err := readBoundedBody(resp.Body)
 	if err != nil {
 		if errors.Is(err, ErrResponseBodyTooLarge) {

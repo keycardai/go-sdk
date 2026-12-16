@@ -269,12 +269,13 @@ func NewDeviceAuthorizationClient(issuer string, opts ...DeviceAuthorizationOpti
 //
 // A failed discovery is a *DeviceAuthorizationDiscoveryError. Metadata whose
 // device_authorization_endpoint or token_endpoint is missing, or is not an http or
-// https URL, is a ConfigurationError, and the request is not sent. An OAuth error
-// response is an *OAuthError. A non-2xx response whose body exceeds
-// MaxResponseBodyBytes is an *OAuthError with code invalid_response, and any other
-// non-2xx response is an *HTTPError. A 2xx response that is not valid JSON, lacks
-// device_code, user_code, verification_uri, or expires_in, or has an interval that is
-// not a positive integer is an *OAuthError with code invalid_response.
+// https URL, is a ConfigurationError, and the request is not sent. A 3xx response
+// is an *HTTPError regardless of its body. Other non-2xx responses return an
+// *OAuthError for an OAuth error body or a body that exceeds MaxResponseBodyBytes
+// (code invalid_response), and an *HTTPError otherwise. A 2xx response that is
+// not valid JSON, lacks device_code, user_code, verification_uri, or expires_in,
+// or has an interval that is not a positive integer is an *OAuthError with code
+// invalid_response.
 func (c *DeviceAuthorizationClient) RequestDeviceAuthorization(ctx context.Context, req DeviceAuthorizationRequest) (*DeviceAuthorization, error) {
 	md, err := c.resolveMetadata(ctx)
 	if err != nil {
@@ -363,12 +364,12 @@ func secondsToDuration(s int) time.Duration {
 }
 
 // PollToken polls the token endpoint once with auth.DeviceCode. It returns the token
-// when the person has approved. An OAuth error response is an *OAuthError with the
-// server's code and error_description, including authorization_pending and
-// slow_down. A non-2xx response whose body exceeds MaxResponseBodyBytes is an
-// *OAuthError with code invalid_response, and any other non-2xx response is an
-// *HTTPError. A 2xx response that is not a valid token response is an *OAuthError
-// with code invalid_response.
+// when the person has approved. A 3xx response is an *HTTPError regardless of
+// its body. Other non-2xx responses return an *OAuthError for an OAuth error
+// body (including authorization_pending and slow_down) or a body that exceeds
+// MaxResponseBodyBytes (code invalid_response), and an *HTTPError otherwise.
+// A 2xx response that is not a valid token response is an *OAuthError with code
+// invalid_response.
 //
 // It returns the same discovery and configuration errors as
 // RequestDeviceAuthorization.
@@ -485,6 +486,7 @@ func (*DevicePollError) keycardError()   {}
 //   - On slow_down it adds 5 seconds to the interval for this and every later poll.
 //   - On a network error, a 5xx, or a 429, it stops and returns a *DevicePollError,
 //     also when the response has an OAuth error body. It does not poll again.
+//   - On a 3xx, it stops and returns an *HTTPError regardless of the body.
 //   - On any other *OAuthError it stops and returns it.
 //   - On any other failure, such as a client authentication error from the
 //     credential or a 4xx without an OAuth error body, it stops and returns the
@@ -673,11 +675,11 @@ func (c *DeviceAuthorizationClient) withRequestTimeout(ctx context.Context) (con
 	return context.WithTimeout(ctx, c.cfg.requestTimeout)
 }
 
-// postForm sends form to endpoint and reads the whole response body. network is true
-// when the request failed in transport, including a timeout or a failure while
-// reading the body. A body that fails to decompress is a malformed response, not a
-// network error: postForm returns the response, and reading its Body returns the
-// decompression error.
+// postForm sends form to endpoint and reads the response body unless the status
+// is 3xx. network is true when the request failed in transport, including a
+// timeout or a failure while reading the body. A body that fails to decompress
+// is a malformed response, not a network error: postForm returns the response,
+// and reading its Body returns the decompression error.
 func (c *DeviceAuthorizationClient) postForm(ctx context.Context, endpoint string, header http.Header, form url.Values) (resp *http.Response, network bool, err error) {
 	req, err := newFormRequest(ctx, endpoint, header, form)
 	if err != nil {
@@ -689,6 +691,9 @@ func (c *DeviceAuthorizationClient) postForm(ctx context.Context, endpoint strin
 		return nil, !errors.As(err, &configErr), err
 	}
 	defer resp.Body.Close()
+	if isRedirectStatus(resp.StatusCode) {
+		return resp, false, nil
+	}
 	body, err := readBoundedBody(resp.Body)
 	switch {
 	case errors.Is(err, ErrResponseBodyTooLarge):

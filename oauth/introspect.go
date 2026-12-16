@@ -154,7 +154,8 @@ func checkIntrospectionEndpoint(issuer, endpoint string) error {
 // endpoint. The issuer and endpoint must use HTTPS or HTTP on a loopback host. If
 // [WithIntrospectionMetadata] supplies metadata, issuer may be empty.
 // The operation does not cache results or discovery, retry requests,
-// or follow introspection redirects.
+// or follow introspection redirects. A 3xx response is an [HTTPError] regardless
+// of its body.
 func IntrospectToken(ctx context.Context, issuer string, req IntrospectTokenRequest, opts ...IntrospectionOption) (*TokenIntrospection, error) {
 	cfg := introspectionConfig{httpClient: http.DefaultClient, requestTimeout: defaultFetchTimeout}
 	for _, opt := range opts {
@@ -209,6 +210,9 @@ func IntrospectToken(ctx context.Context, issuer string, req IntrospectTokenRequ
 	}
 	defer resp.Body.Close()
 
+	if isRedirectStatus(resp.StatusCode) {
+		return nil, &HTTPError{Message: "introspection endpoint returned an error", Status: resp.StatusCode}
+	}
 	data, err := readBoundedBody(resp.Body)
 	if errors.Is(err, ErrResponseBodyTooLarge) {
 		return nil, oversizedOAuthError(resp.StatusCode)
