@@ -37,7 +37,7 @@ func introspectionClient(t *testing.T, endpoint introspectionTransport) *http.Cl
 			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
 				t.Errorf("unexpected discovery method or authorization")
 			}
-			issuer := "https://" + r.URL.Host
+			issuer := r.URL.Scheme + "://" + r.URL.Host
 			return introspectionResponse(200, fmt.Sprintf(`{"issuer":%q,"introspection_endpoint":%q}`, issuer, issuer+introspectionPath)), nil
 		case introspectionPath:
 			return endpoint(r)
@@ -510,4 +510,24 @@ func TestBearerIntrospection_RejectsInvalidIssuerURLsAtConstruction(t *testing.T
 		_, err := b.BearerAuth(WithIntrospect(true), WithIntrospectionCredential(cred))
 		expectBindingConfigError(t, err)
 	})
+}
+
+// Spec row 12b (base): middleware can introspect against a loopback HTTP issuer.
+func TestBearerIntrospection_AllowsLoopbackIssuer(t *testing.T) {
+	const issuer = "http://localhost:8080"
+	key := bindingKey(t)
+	token := bindingToken(t, key, issuer, bindingMCP)
+	calls := 0
+	client := introspectionClient(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		checkIntrospectionForm(t, r, issuer, token, "app", "secret")
+		return introspectionResponse(http.StatusOK, `{"active":true}`), nil
+	})
+	b := makeBinding(t, issuer, WithResourceIdentifier(bindingMCP))
+	middleware := bindingAuth(t, b, WithBearerKeyring(&pubKeyring{pub: &key.PublicKey}), WithIntrospect(true),
+		WithIntrospectionCredential(mustClientSecret(t, "app", "secret")), WithIntrospectionHTTPClient(client))
+	assertBindingResponse(t, sendBindingRequest(middleware, bindingMCP, token, nil), http.StatusNoContent, "", "")
+	if calls != 1 {
+		t.Errorf("introspection calls = %d, want 1", calls)
+	}
 }

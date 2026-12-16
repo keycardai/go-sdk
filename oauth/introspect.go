@@ -132,10 +132,6 @@ func (r *IntrospectionMetadataResolver) Metadata(ctx context.Context) (*Authoriz
 }
 
 func discoverIntrospectionMetadata(ctx context.Context, issuer string, opts ...DiscoveryOption) (*AuthorizationServerMetadata, error) {
-	issuerURL, err := url.Parse(issuer)
-	if err != nil || issuerURL.Scheme != "https" || issuerURL.Hostname() == "" {
-		return nil, &ConfigurationError{Message: "introspection discovery requires an absolute HTTPS issuer URL"}
-	}
 	md, err := FetchAuthorizationServerMetadata(ctx, issuer, opts...)
 	if err != nil {
 		var typed KeycardError
@@ -151,15 +147,11 @@ func checkIntrospectionEndpoint(issuer, endpoint string) error {
 	if endpoint == "" {
 		return &ConfigurationError{Message: fmt.Sprintf("authorization server %q does not advertise an introspection_endpoint", issuer)}
 	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
-		return &ConfigurationError{Message: "introspection_endpoint must be an absolute HTTPS URL"}
-	}
-	return nil
+	return checkEndpoint("introspection_endpoint", endpoint)
 }
 
-// IntrospectToken checks a token at the issuer's advertised HTTPS introspection
-// endpoint. Discovery requires an absolute HTTPS issuer URL. If
+// IntrospectToken checks a token at the issuer's advertised introspection
+// endpoint. The issuer and endpoint must use HTTPS or HTTP on a loopback host. If
 // [WithIntrospectionMetadata] supplies metadata, issuer may be empty.
 // The operation does not cache results or discovery, retry requests,
 // or follow introspection redirects.
@@ -179,9 +171,6 @@ func IntrospectToken(ctx context.Context, issuer string, req IntrospectTokenRequ
 
 	issuer, err := issuerOrMetadata(issuer, cfg.metadata)
 	if err != nil {
-		return nil, err
-	}
-	if err := checkEndpoint("issuer", issuer); err != nil {
 		return nil, err
 	}
 	md := cfg.metadata

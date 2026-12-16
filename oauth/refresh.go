@@ -143,6 +143,9 @@ func RefreshAuthorization(ctx context.Context, issuer string, req RefreshAuthori
 	if md.TokenEndpoint == "" {
 		return nil, &TokenEndpointDiscoveryError{Message: fmt.Sprintf("authorization server %q does not advertise a token_endpoint", issuer)}
 	}
+	if err := checkEndpoint("token_endpoint", md.TokenEndpoint); err != nil {
+		return nil, err
+	}
 
 	form := url.Values{}
 	form.Set("grant_type", "refresh_token")
@@ -173,7 +176,7 @@ func RefreshAuthorization(ctx context.Context, issuer string, req RefreshAuthori
 	if err != nil {
 		return nil, fmt.Errorf("creating refresh request: %w", err)
 	}
-	resp, err := cfg.httpClient.Do(httpReq)
+	resp, err := doAuthorizationRequest(cfg.httpClient, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("refresh request failed: %w", err)
 	}

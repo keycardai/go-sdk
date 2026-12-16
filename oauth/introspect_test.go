@@ -276,6 +276,7 @@ func introspectTestToken(t *testing.T, response *http.Response, transportErr err
 }
 
 // Spec row 5: a missing endpoint causes a configuration error without endpoint fallback.
+// Spec row 5a: a non-loopback HTTP endpoint fails before the introspection request.
 // Spec row 11: a missing client authentication capability fails before discovery.
 // Spec row 12: an empty token fails before discovery.
 func TestIntrospectToken_ConfigurationError(t *testing.T) {
@@ -308,6 +309,7 @@ func TestIntrospectToken_ConfigurationError(t *testing.T) {
 	}
 }
 
+// Spec row 5a: a non-loopback HTTP issuer fails before discovery.
 func TestIntrospectToken_RejectsHTTPDiscoveryIssuer(t *testing.T) {
 	client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
 		t.Fatalf("unexpected request: %s %s", r.Method, r.URL)

@@ -140,7 +140,8 @@ func (r *tokenEndpointResolver) Endpoint(ctx context.Context) (string, error) {
 	})
 	if err != nil {
 		var disc *TokenEndpointDiscoveryError
-		if !errors.As(err, &disc) {
+		var config *ConfigurationError
+		if !errors.As(err, &disc) && !errors.As(err, &config) {
 			return "", &TokenEndpointDiscoveryError{Message: fmt.Sprintf("discovering token endpoint for %q", r.issuer), Err: err}
 		}
 		return "", err
@@ -177,10 +178,17 @@ func isDeterministicDiscoveryFailure(err error) bool {
 func resolveTokenEndpoint(ctx context.Context, issuer string, httpClient *http.Client) (string, error) {
 	metadata, err := FetchAuthorizationServerMetadata(ctx, issuer, WithDiscoveryHTTPClient(httpClient), cachedDiscovery)
 	if err != nil {
+		var config *ConfigurationError
+		if errors.As(err, &config) {
+			return "", err
+		}
 		return "", &TokenEndpointDiscoveryError{Message: "discovering token endpoint", Err: err}
 	}
 	if metadata.TokenEndpoint == "" {
 		return "", &TokenEndpointDiscoveryError{Message: fmt.Sprintf("authorization server %q does not advertise a token_endpoint", issuer)}
+	}
+	if err := checkEndpoint("token_endpoint", metadata.TokenEndpoint); err != nil {
+		return "", err
 	}
 	return metadata.TokenEndpoint, nil
 }

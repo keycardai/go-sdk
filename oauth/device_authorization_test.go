@@ -257,17 +257,23 @@ func TestRequestDeviceAuthorization_BadMetadata(t *testing.T) {
 			edit: func(md *AuthorizationServerMetadata) {
 				md.DeviceAuthorizationEndpoint = "zone.example.com/device/authorize"
 			},
-			wantMessage: `device_authorization_endpoint "zone.example.com/device/authorize" is not an http or https URL`,
+			wantMessage: "device_authorization_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
 		},
 		"device endpoint with another scheme": {
 			edit: func(md *AuthorizationServerMetadata) {
 				md.DeviceAuthorizationEndpoint = "ftp://zone.example.com/device/authorize"
 			},
-			wantMessage: `device_authorization_endpoint "ftp://zone.example.com/device/authorize" is not an http or https URL`,
+			wantMessage: "device_authorization_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
+		},
+		"device endpoint with non-loopback HTTP": {
+			edit: func(md *AuthorizationServerMetadata) {
+				md.DeviceAuthorizationEndpoint = "http://zone.example.com/device/authorize"
+			},
+			wantMessage: "device_authorization_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
 		},
 		"device endpoint that does not parse": {
 			edit:        func(md *AuthorizationServerMetadata) { md.DeviceAuthorizationEndpoint = "://bad" },
-			wantMessage: `device_authorization_endpoint "://bad" is not an http or https URL`,
+			wantMessage: "device_authorization_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
 		},
 		"metadata without the token endpoint": {
 			edit:        func(md *AuthorizationServerMetadata) { md.TokenEndpoint = "" },
@@ -275,7 +281,7 @@ func TestRequestDeviceAuthorization_BadMetadata(t *testing.T) {
 		},
 		"token endpoint with another scheme": {
 			edit:        func(md *AuthorizationServerMetadata) { md.TokenEndpoint = "ftp://zone.example.com/token" },
-			wantMessage: `token_endpoint "ftp://zone.example.com/token" is not an http or https URL`,
+			wantMessage: "token_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
 		},
 	}
 	for name, tc := range cases {
@@ -588,10 +594,10 @@ func TestPollToken_Response(t *testing.T) {
 			wantNetwork: true,
 			wantPolls:   1,
 		},
-		"token endpoint that is not an http or https URL": {
+		"token endpoint with an unsupported scheme": {
 			step:       stepToken,
 			endpoint:   "ftp://zone.example.com/token",
-			wantConfig: `token_endpoint "ftp://zone.example.com/token" is not an http or https URL`,
+			wantConfig: "token_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
 		},
 	}
 	for name, tc := range cases {
@@ -1240,10 +1246,10 @@ func TestWaitForToken_Configuration(t *testing.T) {
 			auth:        DeviceAuthorization{DeviceCode: "device-code-1", Interval: -1, ExpiresAt: future},
 			wantMessage: "device authorization has interval -1, want a positive integer",
 		},
-		"token endpoint that is not an http or https URL": {
+		"token endpoint without a scheme": {
 			auth:          DeviceAuthorization{DeviceCode: "device-code-1", Interval: 5, ExpiresAt: future},
 			tokenEndpoint: "zone.example.com/token",
-			wantMessage:   `token_endpoint "zone.example.com/token" is not an http or https URL`,
+			wantMessage:   "token_endpoint must be an absolute HTTPS URL or an HTTP URL with a loopback host",
 		},
 	}
 	for name, tc := range cases {

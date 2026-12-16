@@ -857,11 +857,13 @@ func (rt *recordingTransport) seenPaths() []string {
 	return append([]string(nil), rt.paths...)
 }
 
-func TestNewDelegationClient_RejectsEmpty(t *testing.T) {
+// Spec row 12 (base): a non-loopback HTTP issuer fails before any delegation request.
+func TestNewDelegationClient_RejectsInvalidConfiguration(t *testing.T) {
 	cases := []struct {
 		name, issuer, clientID, clientSecret string
 	}{
 		{name: "empty issuer", issuer: "", clientID: "id", clientSecret: "secret"},
+		{name: "non-loopback HTTP issuer", issuer: "http://zone.example.com", clientID: "id", clientSecret: "secret"},
 		{name: "empty client_id", issuer: "https://zone.example.com", clientID: "", clientSecret: "secret"},
 		{name: "empty client_secret", issuer: "https://zone.example.com", clientID: "id", clientSecret: ""},
 	}

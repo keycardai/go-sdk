@@ -244,6 +244,20 @@ func TestAuthMetadataHandler_CustomHTTPClient(t *testing.T) {
 	}
 }
 
+// Spec row 12 (base): the metadata proxy does not contact a non-loopback HTTP issuer.
+func TestAuthMetadataHandler_RejectsNonLoopbackIssuer(t *testing.T) {
+	client := &http.Client{Transport: introspectionTransport(func(r *http.Request) (*http.Response, error) {
+		t.Fatalf("unexpected upstream request: %s", r.URL)
+		return nil, nil
+	})}
+	handler := AuthMetadataHandler(WithIssuer("http://issuer.example"), WithMetadataHTTPClient(client))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, discoveryPath, nil))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+}
+
 func TestAuthMetadataHandler_CORSHeaders(t *testing.T) {
 	handler := AuthMetadataHandler()
 

@@ -39,6 +39,11 @@ No MCP dependency. Use standalone for JWT operations, JWKS key discovery, token 
 - **Application credentials**: `ClientSecret`, `WebIdentity` (RFC 7523), `WorkloadIdentity` (platform OIDC tokens via pluggable sources); multi-zone via `NewMultiZoneClientSecret`. Each implements `ClientAuthenticator` for requests other than token exchange.
 - **Local agent tokens**: `AgentTokenSource` obtains a token for a resource from the Keycard agent on the same machine (`keycard run` or `keycard agent start`), with no application credential; `ResourceTransport` and `NewResourceClient` attach it to each request to the resource's origin. See `examples/local-agent-token-source`.
 
+Authorization server issuers and endpoints must use HTTPS. HTTP is allowed for
+`localhost`, IPv4 addresses in `127.0.0.0/8`, and IPv6 loopback `::1`.
+An insecure issuer or endpoint returns an `*oauth.ConfigurationError` before
+the SDK sends a request to it or opens it in the browser.
+
 JWT verification defaults to `RS256`. Use `oauth.WithAlgorithms` to opt in to
 `ES256`, `ML-DSA-44`, `ML-DSA-65`, or `ML-DSA-87`. ML-DSA verification uses
 Go's native implementation, available in Go 1.27 or later except when built

@@ -33,6 +33,7 @@ import (
 
 	"github.com/keycardai/go-sdk/internal/ascii"
 	"github.com/keycardai/go-sdk/internal/printed"
+	"github.com/keycardai/go-sdk/internal/urlpolicy"
 	"github.com/keycardai/go-sdk/oauth"
 )
 
@@ -145,10 +146,15 @@ func WithProtocolVersion(v string) DelegationOption {
 // Keycard zone authorization server where each token exchange is performed; clientID
 // and clientSecret are the calling agent's own credential, used to authenticate the
 // exchange and to identify the agent in the act chain. It returns a ConfigurationError
-// if the issuer, client ID, or client secret is empty.
+// if the issuer does not use HTTPS or HTTP on a loopback host, or if the
+// client ID or client secret is empty.
 func NewDelegationClient(issuer, clientID, clientSecret string, opts ...DelegationOption) (*DelegationClient, error) {
 	if strings.TrimSpace(issuer) == "" {
 		return nil, &ConfigurationError{Message: "issuer must not be empty"}
+	}
+	u, err := url.Parse(issuer)
+	if err != nil || !urlpolicy.Valid(u) {
+		return nil, &ConfigurationError{Message: "issuer " + urlpolicy.Requirement}
 	}
 	if strings.TrimSpace(clientID) == "" || strings.TrimSpace(clientSecret) == "" {
 		return nil, &ConfigurationError{Message: "client_id and client_secret must not be empty"}

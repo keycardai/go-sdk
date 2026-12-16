@@ -216,7 +216,7 @@ func (c *ClientCredentialsClient) RequestToken(ctx context.Context, req ClientCr
 	}
 	httpReq.Header = header
 
-	resp, err := c.cfg.httpClient.Do(httpReq)
+	resp, err := doAuthorizationRequest(c.cfg.httpClient, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("client credentials request failed: %w", err)
 	}

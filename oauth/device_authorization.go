@@ -624,7 +624,7 @@ func (c *DeviceAuthorizationClient) resolveMetadata(ctx context.Context) (*Autho
 }
 
 // checkDeviceMetadata returns a ConfigurationError unless md has a
-// device_authorization_endpoint and a token_endpoint that are http or https URLs.
+// device_authorization_endpoint and a token_endpoint allowed by the URL policy.
 func checkDeviceMetadata(issuer string, md *AuthorizationServerMetadata) error {
 	for _, ep := range []struct{ name, url string }{
 		{"device_authorization_endpoint", md.DeviceAuthorizationEndpoint},
@@ -683,9 +683,10 @@ func (c *DeviceAuthorizationClient) postForm(ctx context.Context, endpoint strin
 	if err != nil {
 		return nil, false, err
 	}
-	resp, err = c.cfg.httpClient.Do(req)
+	resp, err = doAuthorizationRequest(c.cfg.httpClient, req)
 	if err != nil {
-		return nil, true, err
+		var configErr *ConfigurationError
+		return nil, !errors.As(err, &configErr), err
 	}
 	defer resp.Body.Close()
 	body, err := readBoundedBody(resp.Body)
@@ -713,13 +714,3 @@ func isCorruptCompression(err error) bool {
 type errReader struct{ err error }
 
 func (r errReader) Read([]byte) (int, error) { return 0, r.err }
-
-// checkEndpoint returns a ConfigurationError when endpoint is not an absolute http or
-// https URL.
-func checkEndpoint(name, endpoint string) error {
-	u, err := url.Parse(endpoint)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return &ConfigurationError{Message: fmt.Sprintf("%s %q is not an http or https URL", name, endpoint)}
-	}
-	return nil
-}

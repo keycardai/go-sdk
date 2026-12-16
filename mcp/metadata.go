@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+
+	"github.com/keycardai/go-sdk/internal/urlpolicy"
 )
 
 // ProtectedResourceMetadata represents OAuth Protected Resource Metadata.
@@ -136,6 +139,15 @@ func authMetadataHandler(binding *ResourceBinding, opts []MetadataOption) http.H
 		proxy := func(w http.ResponseWriter, r *http.Request, issuer string) {
 			setCORSHeaders(w)
 
+			invalidURL := func() error {
+				return configurationError("authorization server metadata URL " + urlpolicy.Requirement)
+			}
+			u, err := url.Parse(issuer)
+			if err != nil || !urlpolicy.Valid(u) {
+				http.Error(w, invalidURL().Error(), http.StatusInternalServerError)
+				return
+			}
+
 			// Fetch upstream authorization server metadata and return it unmodified
 			issuerMetadataURL := issuer + authorizationServerPath
 			fetchReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, issuerMetadataURL, nil)
@@ -145,7 +157,7 @@ func authMetadataHandler(binding *ResourceBinding, opts []MetadataOption) http.H
 			}
 			fetchReq.Header.Set("Accept", "application/json")
 
-			resp, err := cfg.httpClient.Do(fetchReq)
+			resp, err := urlpolicy.Do(cfg.httpClient, fetchReq, invalidURL)
 			if err != nil {
 				http.Error(w, "failed to fetch authorization server metadata", http.StatusBadGateway)
 				return

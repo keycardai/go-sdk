@@ -34,20 +34,21 @@ func errorFromResponse(resp *http.Response, what string) error {
 }
 
 // issuerOrMetadata returns issuer, or the metadata's issuer when issuer is empty. It
-// returns a ConfigurationError when there is no issuer, or when issuer and the
-// metadata's issuer differ by more than a trailing slash.
+// returns a ConfigurationError when the issuer is missing or invalid, or when
+// issuer and the metadata's issuer differ by more than a trailing slash.
 func issuerOrMetadata(issuer string, md *AuthorizationServerMetadata) (string, error) {
 	switch {
 	case md == nil && issuer == "":
 		return "", &ConfigurationError{Message: "an issuer or metadata is required"}
-	case md == nil:
-		return issuer, nil
-	case md.Issuer == "":
+	case md != nil && md.Issuer == "":
 		return "", &ConfigurationError{Message: "metadata has no issuer"}
 	case issuer == "":
-		return md.Issuer, nil
-	case strings.TrimRight(issuer, "/") != strings.TrimRight(md.Issuer, "/"):
+		issuer = md.Issuer
+	case md != nil && strings.TrimRight(issuer, "/") != strings.TrimRight(md.Issuer, "/"):
 		return "", &ConfigurationError{Message: fmt.Sprintf("issuer %q does not match the metadata issuer %q", issuer, md.Issuer)}
+	}
+	if err := checkEndpoint("issuer", issuer); err != nil {
+		return "", err
 	}
 	return issuer, nil
 }

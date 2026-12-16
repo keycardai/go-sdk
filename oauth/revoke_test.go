@@ -204,7 +204,7 @@ func TestRevokeToken_RejectsNoContent(t *testing.T) {
 	}
 }
 
-// Spec row 6a: an HTTP issuer is rejected before discovery.
+// Spec row 6a: a non-loopback HTTP issuer is rejected before discovery.
 func TestRevokeToken_RejectsPlaintextIssuer(t *testing.T) {
 	const issuer = "http://zone.example"
 	client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
@@ -219,7 +219,7 @@ func TestRevokeToken_RejectsPlaintextIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 6b: an HTTP endpoint is rejected before revocation.
+// Spec row 6b: a non-loopback HTTP endpoint is rejected before revocation.
 func TestRevokeToken_RejectsPlaintextEndpoint(t *testing.T) {
 	md := &AuthorizationServerMetadata{
 		Issuer: "https://zone.example", RevocationEndpoint: "http://zone.example/revoke",

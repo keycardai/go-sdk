@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/keycardai/go-sdk/internal/urlpolicy"
 	"github.com/keycardai/go-sdk/oauth"
 )
 
@@ -67,14 +68,14 @@ func (cfg bearerAuthConfig) newIntrospection(trustedIssuers []string) (*bearerIn
 	}
 	for _, issuer := range trustedIssuers {
 		if !validIntrospectionIssuer(issuer) {
-			return nil, configurationError("introspection requires each trusted issuer to be an absolute HTTPS issuer URL")
+			return nil, configurationError("introspection requires each trusted issuer to use HTTPS or HTTP on a loopback host, without user info, a query, or a fragment")
 		}
 		in.issuers[issuer] = nil
 	}
 	if keyed, ok := cred.(oauth.MultiZoneCredential); ok {
 		for _, zone := range keyed.Zones() {
 			if !validIntrospectionIssuer(zone) {
-				return nil, configurationError("introspection requires each credential zone key to be an absolute HTTPS issuer URL")
+				return nil, configurationError("introspection requires each credential zone key to use HTTPS or HTTP on a loopback host, without user info, a query, or a fragment")
 			}
 			in.zones[zone] = struct{}{}
 		}
@@ -115,7 +116,7 @@ func (cfg bearerAuthConfig) newIntrospection(trustedIssuers []string) (*bearerIn
 
 func validIntrospectionIssuer(issuer string) bool {
 	u, err := url.Parse(issuer)
-	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil &&
+	return err == nil && urlpolicy.Valid(u) && u.User == nil &&
 		u.RawQuery == "" && !u.ForceQuery && !strings.Contains(issuer, "#")
 }
 
