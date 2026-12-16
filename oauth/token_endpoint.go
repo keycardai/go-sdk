@@ -121,20 +121,36 @@ func (c *discoveryCache[T]) store(value T, err error) {
 }
 
 type tokenEndpointResolver struct {
-	issuer     string
-	httpClient *http.Client
+	issuer           string
+	httpClient       *http.Client
+	suppliedEndpoint string
+	configErr        error
 	discoveryCache[string]
 }
 
-func newTokenEndpointResolver(issuer string, httpClient *http.Client, discoveryTTL, negativeTTL, fetchTimeout time.Duration) tokenEndpointResolver {
-	return tokenEndpointResolver{
+func newTokenEndpointResolver(issuer string, metadata *AuthorizationServerMetadata, httpClient *http.Client, discoveryTTL, negativeTTL, fetchTimeout time.Duration) *tokenEndpointResolver {
+	r := &tokenEndpointResolver{
 		issuer:         issuer,
 		httpClient:     httpClient,
 		discoveryCache: newDiscoveryCache[string](discoveryTTL, negativeTTL, fetchTimeout),
 	}
+	if metadata != nil {
+		r.issuer, r.configErr = issuerOrMetadata(issuer, metadata)
+		if r.configErr == nil {
+			r.configErr = checkEndpoint("token_endpoint", metadata.TokenEndpoint)
+			r.suppliedEndpoint = metadata.TokenEndpoint
+		}
+	}
+	return r
 }
 
 func (r *tokenEndpointResolver) Endpoint(ctx context.Context) (string, error) {
+	if r.configErr != nil {
+		return "", r.configErr
+	}
+	if r.suppliedEndpoint != "" {
+		return r.suppliedEndpoint, nil
+	}
 	ep, err := r.get(ctx, func(fetchCtx context.Context) (string, error) {
 		return resolveTokenEndpoint(fetchCtx, r.issuer, r.httpClient)
 	})
