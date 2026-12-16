@@ -2,41 +2,34 @@ package oauth
 
 import (
 	"net"
+	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/keycardai/go-sdk/internal/ascii"
+	"github.com/keycardai/go-sdk/internal/urlpolicy"
 )
 
-// Origins as Credential Placement defines them, for every client in this
-// package that sends a credential.
-
-// validOrigin reports whether u is an https URL with a host, or an http URL
-// with a loopback host: localhost, an address in 127.0.0.0/8, or ::1.
 func validOrigin(u *url.URL) bool {
-	host := u.Hostname()
-	if host == "" {
-		return false
+	return urlpolicy.Valid(u)
+}
+
+func checkEndpoint(name, endpoint string) error {
+	_, err := parseEndpoint(name, endpoint)
+	return err
+}
+
+func parseEndpoint(name, endpoint string) (*url.URL, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || !validOrigin(u) {
+		return nil, &ConfigurationError{Message: name + " " + urlpolicy.Requirement}
 	}
-	switch ascii.ToLower(u.Scheme) {
-	case "https":
-		return true
-	case "http":
-		if ascii.EqualFold(host, "localhost") {
-			return true
-		}
-		ip := net.ParseIP(host)
-		if ip == nil {
-			return false
-		}
-		// An IPv4-mapped address such as ::ffff:127.0.0.1 is not ::1.
-		if strings.Contains(host, ":") {
-			return ip.Equal(net.IPv6loopback)
-		}
-		return ip.IsLoopback()
-	default:
-		return false
-	}
+	return u, nil
+}
+
+func doAuthorizationRequest(client *http.Client, req *http.Request) (*http.Response, error) {
+	return urlpolicy.Do(client, req, func() error {
+		return &ConfigurationError{Message: "authorization server request URL " + urlpolicy.Requirement}
+	})
 }
 
 // originOf returns the scheme, host and port of u, with ASCII letters in scheme

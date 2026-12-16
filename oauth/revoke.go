@@ -75,7 +75,7 @@ func WithRevocationRequestTimeout(d time.Duration) RevocationOption {
 }
 
 // RevokeToken sends an RFC 7009 request to the issuer's advertised revocation
-// endpoint, which must use HTTPS. If WithRevocationMetadata supplies metadata,
+// endpoint, which must use HTTPS or HTTP on a loopback host. If WithRevocationMetadata supplies metadata,
 // issuer may be empty.
 // The operation does not cache discovery, retry requests, or follow revocation redirects.
 //
@@ -109,10 +109,6 @@ func RevokeToken(ctx context.Context, issuer string, req RevokeTokenRequest, opt
 	if err != nil {
 		return err
 	}
-	issuerURL, err := url.Parse(issuer)
-	if err != nil || issuerURL.Scheme != "https" || issuerURL.Hostname() == "" {
-		return &ConfigurationError{Message: "issuer must be an absolute HTTPS URL"}
-	}
 	md := cfg.metadata
 	if md == nil {
 		md, err = FetchAuthorizationServerMetadata(ctx, issuer,
@@ -128,9 +124,8 @@ func RevokeToken(ctx context.Context, issuer string, req RevokeTokenRequest, opt
 	if md.RevocationEndpoint == "" {
 		return &ConfigurationError{Message: fmt.Sprintf("authorization server %q does not advertise a revocation_endpoint", issuer)}
 	}
-	endpoint, err := url.Parse(md.RevocationEndpoint)
-	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" {
-		return &ConfigurationError{Message: "revocation_endpoint must be an absolute HTTPS URL"}
+	if err := checkEndpoint("revocation_endpoint", md.RevocationEndpoint); err != nil {
+		return err
 	}
 
 	hint := req.TokenTypeHint

@@ -319,7 +319,7 @@ func (c *TokenExchangeClient) ExchangeToken(ctx context.Context, req TokenExchan
 		setBasicAuth(httpReq.Header, auth.ClientID, auth.ClientSecret)
 	}
 
-	resp, err := c.cfg.httpClient.Do(httpReq)
+	resp, err := doAuthorizationRequest(c.cfg.httpClient, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("token exchange request failed: %w", err)
 	}

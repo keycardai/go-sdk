@@ -110,6 +110,9 @@ func RegisterClient(ctx context.Context, issuer string, req RegistrationRequest,
 	if metadata.RegistrationEndpoint == "" {
 		return nil, fmt.Errorf("authorization server %q does not advertise a registration_endpoint", issuer)
 	}
+	if err := checkEndpoint("registration_endpoint", metadata.RegistrationEndpoint); err != nil {
+		return nil, err
+	}
 
 	payload, err := json.Marshal(registrationBody(req))
 	if err != nil {
@@ -129,7 +132,7 @@ func RegisterClient(ctx context.Context, issuer string, req RegistrationRequest,
 		httpReq.Header.Set("Authorization", "Bearer "+cfg.initialAccessToken)
 	}
 
-	resp, err := cfg.httpClient.Do(httpReq)
+	resp, err := doAuthorizationRequest(cfg.httpClient, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("registration request failed: %w", err)
 	}

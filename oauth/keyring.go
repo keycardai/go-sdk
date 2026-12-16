@@ -292,6 +292,9 @@ func (k *JWKSOAuthKeyring) resolveJWKSURI(ctx context.Context, issuer string, st
 		if metadata.JWKSURI == "" {
 			return nil, &JWKSDiscoveryError{Message: fmt.Sprintf("no JWKS URI available for %q", issuer)}
 		}
+		if err := checkEndpoint("jwks_uri", metadata.JWKSURI); err != nil {
+			return nil, err
+		}
 
 		if err := assertSameOrigin(issuer, metadata.JWKSURI); err != nil {
 			return nil, err
@@ -350,7 +353,7 @@ func (k *JWKSOAuthKeyring) resolveKey(ctx context.Context, jwksURI string, id ve
 			return nil, fmt.Errorf("creating JWKS request: %w", err)
 		}
 
-		resp, err := k.cfg.httpClient.Do(req)
+		resp, err := doAuthorizationRequest(k.cfg.httpClient, req)
 		if err != nil {
 			return nil, k.recordRetry(k.jwksRetry, jwksURI, &JWKSFetchError{
 				Message: fmt.Sprintf("fetching JWKS from %q", jwksURI), Err: err,

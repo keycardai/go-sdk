@@ -103,6 +103,9 @@ func FetchAuthorizationServerMetadata(ctx context.Context, issuer string, opts .
 	}
 
 	issuer = strings.TrimRight(issuer, "/")
+	if err := checkEndpoint("issuer", issuer); err != nil {
+		return nil, err
+	}
 	url := issuer + "/.well-known/oauth-authorization-server"
 
 	ctx, cancel := withDefaultTimeout(ctx, cfg.requestTimeout)
@@ -114,7 +117,7 @@ func FetchAuthorizationServerMetadata(ctx context.Context, issuer string, opts .
 	}
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := cfg.httpClient.Do(req)
+	resp, err := doAuthorizationRequest(cfg.httpClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("fetching authorization server metadata from %s: %w", url, err)
 	}

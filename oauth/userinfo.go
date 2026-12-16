@@ -74,6 +74,9 @@ func ResolveUserInfoEndpoint(metadata *AuthorizationServerMetadata) (string, err
 			Message: fmt.Sprintf("authorization server %q does not advertise a userinfo_endpoint; UserInfo is unavailable for this issuer", metadata.Issuer),
 		}
 	}
+	if err := checkEndpoint("userinfo_endpoint", metadata.UserinfoEndpoint); err != nil {
+		return "", err
+	}
 	return metadata.UserinfoEndpoint, nil
 }
 
@@ -109,6 +112,14 @@ func FetchUserInfo(ctx context.Context, issuer, accessToken string, opts ...User
 			}
 		}
 		metadata = discovered
+	} else {
+		for _, candidate := range []string{issuer, metadata.Issuer} {
+			if candidate != "" {
+				if err := checkEndpoint("issuer", candidate); err != nil {
+					return nil, err
+				}
+			}
+		}
 	}
 
 	endpoint, err := ResolveUserInfoEndpoint(metadata)
@@ -126,7 +137,7 @@ func FetchUserInfo(ctx context.Context, issuer, accessToken string, opts ...User
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 
-	resp, err := cfg.httpClient.Do(req)
+	resp, err := doAuthorizationRequest(cfg.httpClient, req)
 	if err != nil {
 		return nil, &UserInfoFetchError{
 			Message: fmt.Sprintf("UserInfo request to %q failed", endpoint),

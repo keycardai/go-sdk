@@ -40,9 +40,9 @@ type AuthorizeURLParams struct {
 // BuildAuthorizeURL builds an authorization-code request URL against the given
 // authorization endpoint (RFC 6749 §4.1.1 with the RFC 7636 PKCE parameters).
 func BuildAuthorizeURL(authorizationEndpoint string, params AuthorizeURLParams) (string, error) {
-	u, err := url.Parse(authorizationEndpoint)
+	u, err := parseEndpoint("authorization_endpoint", authorizationEndpoint)
 	if err != nil {
-		return "", fmt.Errorf("parsing authorization endpoint: %w", err)
+		return "", err
 	}
 
 	method := params.CodeChallengeMethod
@@ -202,7 +202,7 @@ func exchangeCodeAtEndpoint(ctx context.Context, issuer, tokenEndpoint string, r
 	httpReq.Header = header
 	httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	resp, err := httpClient.Do(httpReq)
+	resp, err := doAuthorizationRequest(httpClient, httpReq)
 	if err != nil {
 		return nil, &NetworkError{Message: "code exchange request failed", Err: err}
 	}
@@ -332,6 +332,9 @@ func Authenticate(ctx context.Context, issuer string, req AuthenticateRequest, o
 	}
 	if metadata.AuthorizationEndpoint == "" || metadata.TokenEndpoint == "" {
 		return nil, fmt.Errorf("authorization server %q is missing an authorization or token endpoint", issuer)
+	}
+	if err := checkEndpoint("token_endpoint", metadata.TokenEndpoint); err != nil {
+		return nil, err
 	}
 
 	pkce, err := GeneratePKCEPair()
@@ -510,6 +513,9 @@ func ResolveIssuerFromChallenge(ctx context.Context, wwwAuthenticateHeader strin
 	}
 	if len(prm.AuthorizationServers) == 0 {
 		return "", fmt.Errorf("resource metadata advertises no authorization servers")
+	}
+	if err := checkEndpoint("issuer", prm.AuthorizationServers[0]); err != nil {
+		return "", err
 	}
 	return prm.AuthorizationServers[0], nil
 }
