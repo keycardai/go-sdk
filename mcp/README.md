@@ -63,7 +63,8 @@ Use the same options with `NewBearerAuth` when you build your own verifier.
 When the middleware trusts multiple zones, use a credential such as
 `oauth.NewMultiZoneClientSecret` with entries keyed by issuer URL. With
 introspection enabled, every trusted issuer and credential zone key must be
-an absolute HTTPS issuer URL without user info, a query, or a fragment.
+an absolute HTTPS URL or an HTTP URL with a loopback host, without user info,
+a query, or a fragment.
 
 Introspection runs after local verification and before required scope checks.
 Results are not cached. An inactive token returns a 401
