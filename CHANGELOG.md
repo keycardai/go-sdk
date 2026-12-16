@@ -1,3 +1,6 @@
+## v0.51.3 (2026-12-16)
+- fix(oauth): keep an empty token_type as received (SDK-225) (#128)
+
 ## v0.51.2 (2026-12-15)
 - fix(oauth, mcp): require HTTPS issuers for revocation and introspect before scope checks (#125)
 
