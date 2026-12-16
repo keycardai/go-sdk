@@ -1,3 +1,11 @@
+## v0.52.0 (2026-12-16)
+
+### BREAKING CHANGE
+
+- fix(oauth)!: require HTTPS for authorization server URLs (SDK-260) (#127)
+
+  HTTP authorization server issuers and endpoints must use localhost, 127.0.0.0/8, or ::1.
+
 ## v0.51.3 (2026-12-16)
 - fix(oauth): keep an empty token_type as received (SDK-225) (#128)
 
