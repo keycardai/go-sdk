@@ -61,7 +61,7 @@ Conventional commits, `type(scope): description`. Validated on PRs with `cz chec
 
 ## Public requirements
 
-- Describe the required behavior inline in comments, tests, docs, changelogs, and PR descriptions. Do not reference non-public documents.
+- Describe the required behavior inline in comments, tests, docs, and PR descriptions. Do not reference non-public documents.
 - Name tests for the behavior they verify, not for a row number.
 
 ## Testing rule

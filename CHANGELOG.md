@@ -99,13 +99,13 @@
 
 
 - feat(mcp): token introspection in the bearer middleware (#98)
-- Adds WithIntrospect and the application credential to the mcp bearer middleware and net/http integration (ID-882).
+- Adds WithIntrospect and the application credential to the mcp bearer middleware and net/http integration per bearer-token-verification-middleware spec-version 8 (spec#101, ID-882).
 
 ## v0.44.0 (2026-11-26)
 
 
 - feat(oauth): add token introspection (ID-881) (#97)
-- Adds IntrospectToken to check whether a token is active at the issuer's advertised endpoint.
+- Adds IntrospectToken per keycard-sdk-spec token-introspection v1 (spec#100).
 - introspection_endpoint and introspection_endpoint_auth_methods_supported are typed fields on AuthorizationServerMetadata and are not in Extra.
 
 ## v0.43.0 (2026-11-26)
@@ -177,6 +177,7 @@ Co-authored-by: Larry Osakwe <Larry-Osakwe@users.noreply.github.com>
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
 - * feat(mcp): bind discovery and bearer auth to configured resources (SDK-14)
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- * test(mcp): cite spec rows in the Spec row comment form
 - * fix(mcp): ignore default ports when selecting zone metadata by host
 - * fix(mcp): reject uppercase zone IDs and keep WithIssuer without a binding issuer
 - * fix(mcp): prefer exact metadata authority over default port aliases
@@ -221,12 +222,14 @@ DelegationClient.
 - ECO-528
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * test(oauth): JSON keeps the tokens and device code that printed forms leave out
+- Covers keycard-sdk-spec row 23 of token-exchange.md and row 34 of
+device-authorization.md.
 - ECO-528
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(oauth): leave client assertions out of printed ClientCredentialsRequest and ImpersonateRequest
 - * fix(oauth, mcp): leave the token out of a printed RevokeTokenRequest and show AuthInfo's Aud and Act
 - TokenExchangeClient also shows the types of its credential and actor token source, as other clients show their credential's type.
-- * test: check printed forms list every field or mark it secret
+- * test: check printed forms list every field or mark it secret, and cite the spec rows
 - Adds print rows for ClientCredentialsRequest, ImpersonateRequest, RevokeTokenRequest, discovered credentials, and a token exchange client with an actor token source. AccessContext's want includes ErrorDetail.Reason.
 - ---------
 - Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
@@ -236,7 +239,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
 
 - feat(a2a)!: require trusted delegation endpoint origins (#91)
-- DelegationClient.Invoke refuses a card invocation endpoint on another origin with a ConfigurationError before the token exchange, unless the origin is listed with WithTrustedEndpointOrigins (SDK-103).
+- DelegationClient.Invoke refuses a card invocation endpoint on another origin with a ConfigurationError before the token exchange, unless the origin is listed with WithTrustedEndpointOrigins (keycard-sdk-spec#155, SDK-103).
 - BREAKING CHANGE(a2a): delegation to an agent whose card names a JSON-RPC endpoint on a different origin now fails. Allow gateway origins with WithTrustedEndpointOrigins.
 
 ## v0.38.0 (2026-11-26)
@@ -265,6 +268,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
 
 - feat(oauth): discover the application credential from the environment (SDK-6) (#85)
+- Implements keycardai/keycard-sdk-spec credential-discovery.md v2
 - Refs SDK-6
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
@@ -273,7 +277,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(oauth): token revocation (ID-881) (#84)
-- Adds oauth.RevokeToken (RFC 7009) and NetworkError.
+- Adds oauth.RevokeToken (RFC 7009) per keycard-sdk-spec token-revocation.md, plus NetworkError.
 - revocation_endpoint and revocation_endpoint_auth_methods_supported are now typed fields on AuthorizationServerMetadata, so they are no longer in AuthorizationServerMetadata.Extra.
 
 ## v0.34.1 (2026-11-25)
@@ -293,7 +297,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * fix(oauth): pace HTTP/2 resets and accept zero-padded asctime dates
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
-- * test(oauth): cover retry pacing for oversized 429 responses
+- * test(oauth): cite pacing spec rows one per line and cover oversized 429
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
@@ -357,7 +361,9 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 - feat(mcp): expose verified audience and actor claims (#76)
 - * feat(mcp): expose verified audience and actor claims
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- * test(mcp): cite bearer caller spec rows
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- * test(mcp): cite spec rows on the table cases
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
@@ -369,6 +375,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 - feat(oauth): preserve authorization server error reasons (#75)
 - * fix(oauth): preserve authorization server error reasons
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+- * test(oauth): cite spec rows one per line
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
@@ -395,6 +402,8 @@ RefreshAuthorization and NewDeviceAuthorizationClient return a
 ConfigurationError before any request, discovery and the resource
 metadata fetch included, when no client id is set. Token exchange and
 ClientAuthentication itself do not check.
+- Workload Identity spec-version 4 (rows 4d, 4e), Authorization Code with
+PKCE spec-version 8 (row 34), Device Authorization spec-version 5 (row 34).
 - Refs SDK-122
 - Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
@@ -437,8 +446,10 @@ failure while reading the response body is a network error. A gzip body
 that does not decompress is a malformed response, not a network error.
 - Adds examples/device-authorization.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- The TestWaitForToken cases cover bodies that do not decompress and
-cancellation as the wait ends.
+- * test(oauth): label poll until done tests with spec rows 31 to 33
+- The two TestWaitForToken cases with a body that does not decompress
+cover rows 31 and 32 of keycard-sdk-spec #108, and the cancellation case
+when the wait ends covers row 33.
 - WithDeviceRequestTimeout says why it applies under a later caller
 deadline: a deadline on WaitForToken bounds the whole wait, not each
 poll. Base gives Go's other request timeouts the opposite rule.
@@ -466,8 +477,10 @@ positive.
 - device_authorization_endpoint is now a typed field, so it is no longer
 in AuthorizationServerMetadata.Extra.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Tests cover invalid device authorization metadata and poll response bodies
-that do not decompress.
+- * test(oauth): label device tests with spec rows 30 to 32
+- TestRequestDeviceAuthorization_BadMetadata covers row 30, and the two
+TestPollToken_Response cases with a body that does not decompress cover
+rows 31 and 32 of keycard-sdk-spec #108.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - ---------
 - Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
@@ -514,8 +527,9 @@ grant. requireClientAuthenticator is gone. A credential that returns no
 result and no error now fails the exchange before the request is sent,
 instead of sending it without client authentication.
 - addClientAuthentication returns the credential's error as is, as the
-  code exchange already did. WaitForToken and RefreshAuthorization also
-  document that they return the error unchanged.
+code exchange already did. Spec row 27 of device authorization and the
+WaitForToken doc say the same. The RefreshAuthorization doc now says
+"as is" instead of "wrapped".
 - TestExchangeAuthorizationCode_CredentialReturnsNoResult covers the nil
 result. TestRefreshAuthorization_ClientAuthenticationFails checks that
 the credential's error is the same value, not only that it matches with
@@ -620,7 +634,8 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 - fix(mcp): stop rewriting the proxied authorization_endpoint (SDK-3) (#49)
 - AuthMetadataHandler's AS-metadata proxy appended resource=<origin> to the
 upstream authorization_endpoint, a shim for MCP clients on the 2025-03-26
-authorization spec. The upstream document is now returned unmodified.
+authorization spec. The upstream document is now returned unmodified, per
+keycard-sdk-spec oauth-metadata-endpoints spec-version 2.
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
@@ -642,13 +657,13 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat: avoid caching transient metadata errors, limit others
-- Token-endpoint discovery on the exchange and client-credentials clients moves from a sync.Once that memoized the first outcome forever (including a cancelled first caller's context error) to a shared resolver: success cached for discovery_ttl (1 hour default), deterministic failures (4xx except 429, issuer mismatch, malformed metadata, missing token_endpoint) remembered for at most negative_ttl (1 minute default, capped by discovery_ttl, 0 disables), transient failures never cached. The shared fetch runs detached from any single caller's cancellation with an internal timeout bound. The JWKS keyring's discovery and key fetches gain the same no-poison property. New typed errors TokenEndpointDiscoveryError and InvalidMetadataError carry their causes for errors.Is/As. Discovered during a transient load failure that permanently wedged an agent until restart.
+- Implements keycard-sdk-spec #56, metadata failures are not sticky. Token-endpoint discovery on the exchange and client-credentials clients moves from a sync.Once that memoized the first outcome forever (including a cancelled first caller's context error) to a shared resolver: success cached for discovery_ttl (1 hour default), deterministic failures (4xx except 429, issuer mismatch, malformed metadata, missing token_endpoint) remembered for at most negative_ttl (1 minute default, capped by discovery_ttl, 0 disables), transient failures never cached. The shared fetch runs detached from any single caller's cancellation with an internal timeout bound. The JWKS keyring's discovery and key fetches gain the same no-poison property. New typed errors TokenEndpointDiscoveryError and InvalidMetadataError carry their causes for errors.Is/As. Discovered during a transient load failure that permanently wedged an agent until restart.
 
 ## v0.20.0 (2026-09-05)
 
 
 - feat(mcp): expose SubProfile and KeycardAppID on AuthInfo
-- AuthInfo carries the two Keycard identity claims beside the existing Subject and Issuer, populated from the verified claims' Extra map like the resource claim. Both claims are zero-value strings on tokens from other issuers and never fail verification. Completes the Go half: Subject and Issuer already existed.
+- AuthInfo carries the two Keycard identity claims beside the existing Subject and Issuer, populated from the verified claims' Extra map like the resource claim. Implements the field set from keycard-sdk-spec specs/server-bearer-auth/bearer-token-verification-middleware.md (unit row 4), ruby-sdk #24 as the conforming reference. Both claims are zero-value strings on tokens from other issuers and never fail verification. Completes the Go half: Subject and Issuer already existed.
 
 ## v0.19.0 (2026-09-01)
 
@@ -808,11 +823,12 @@ over FileTokenSource with unchanged signatures and EKS-only env
 discovery. EKS error types become deprecated aliases of the new
 WorkloadIdentity{Configuration,Runtime}Error, which carry a Source
 identifier and preserve causes via Err and Unwrap.
-- ECO-109.
+- Implements the workload-identity spec (keycard-sdk-spec#39). ECO-109.
 - Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
 - * feat(mcp): add FlyTokenSource; address review findings
 - Adds FlyTokenSource (POST /v1/tokens/oidc over the /.fly/api Unix
-socket, audience in the JSON body).
+socket, audience in the JSON body), completing the spec's v1 source
+set now that the standalone Fly credential PR is closed.
 - Review fixes: README documents WorkloadIdentity and deprecates
 EKSWorkloadIdentity; WithGCPHTTPClient dropped (unspecced surface);
 source identifier constants exported for error branching; the custom
@@ -1085,7 +1101,7 @@ Python (keycardai-a2a) and TypeScript (@keycardai/a2a) delegation surface.
 - DelegationClient.Invoke: discover, exchange, invoke. Surfaces discovery,
   exchange (OAuth), and JSON-RPC invocation failures as distinct error types,
   and does not invoke the target when the exchange fails.
-- Conformance tests for discovery, token exchange, and invocation, a runnable example
+- Conformance tests for the spec's five Testing cases, a runnable example
   (examples/a2a), and a go test-verified godoc example.
 - Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 - * fix(a2a): per-call invoke timeout, route discovery via the client, reject empty results
@@ -1108,7 +1124,7 @@ Python (keycardai-a2a) and TypeScript (@keycardai/a2a) delegation surface.
 
 - feat: oauth conformance polish - discovery/token-exchange/jwks/error-model (ECO-94) (#22)
 - * feat: oauth conformance polish (discovery, token-exchange, jwks, error model)
-- Aligns the oauth package with the other SDKs (ECO-94):
+- Aligns the oauth package with the spec divergence tables (ECO-94):
 - - discovery: validate the response issuer matches the requested issuer
   (RFC 8414 section 3.3, trailing slash ignored) via a typed IssuerMismatchError,
   and preserve unknown fields on AuthorizationServerMetadata.Extra.
@@ -1146,7 +1162,7 @@ oauth package is gofmt-clean.
 
 - feat!: add multi-zone support to the auth provider (ECO-93) (#17)
 - * feat!: add multi-zone support to the auth provider
-- One AuthProvider instance can
+- Implements the multi-zone-support spec: one AuthProvider instance can
 serve many Keycard zones, routing each request by the token's issuer.
 - - NewMultiZoneClientSecret(map[issuer]ClientAuth): a self-describing,
   zone-keyed credential. ApplicationCredential.Auth now takes the zone
@@ -1161,8 +1177,10 @@ serve many Keycard zones, routing each request by the token's issuer.
   NewMultiZoneTokenVerifier trusts several zones and resolves each
   token's key from its own zone's JWKS (the Phase 1 multi-issuer
   verifier already isolates keys per issuer).
-- Zone resolution uses the verified token's issuer.
-- Tests cover per-zone credential resolution,
+- Zone resolution is the verified token's iss; the spec calls the
+resolution layer an intended per-framework idiom, so a pluggable
+request-based resolver can be added later if a customer needs one.
+- Tests cover the spec's six unit cases: per-zone credential resolution,
 issuer-routed exchange, no cross-zone leakage, fail-closed on
 unresolved/unknown zones, and an end-to-end Grant routed by the token
 issuer.
@@ -1203,20 +1221,25 @@ unreleased feat(oauth) commit, and `cz bump --dry-run` reports
 - Co-authored-by: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 - feat(oauth): implement user impersonation via substitute-user token exchange (ECO-92) (#12)
 - * feat(oauth): implement user impersonation via substitute-user token exchange
-- Add TokenExchangeClient.Impersonate. Mints the actor token from the
+- Add TokenExchangeClient.Impersonate per
+specs/delegated-access/impersonation.md. Mints the actor token from the
 client's application credential via a client_credentials grant, then
 performs an RFC 8693 exchange with an unsigned substitute-user subject
 token carrying the target user identifier.
 - - ImpersonateRequest: UserIdentifier (req), Resource (opt), Scopes (opt)
 - buildSubstituteUserToken + SubstituteUserTokenType vendor URN
+- Tests cover the spec unit-test table
 - * docs(oauth): add runnable impersonation example
 - Adds a background-agent example demonstrating user impersonation via
-token exchange (oauth.TokenExchangeClient.Impersonate). Configured via environment variables; run with
+token exchange (oauth.TokenExchangeClient.Impersonate), matching the
+Impersonation spec. Configured via environment variables; run with
 `go run ./examples/impersonation`.
 - Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 - * fix(oauth): require resource for impersonation and reuse the client-credentials grant
-- Require ImpersonateRequest.Resource and validate it before any network call,
-  alongside UserIdentifier.
+- Two follow-ups to align Impersonate with the spec and reduce duplication:
+- - Require ImpersonateRequest.Resource. The impersonation spec marks resource
+  as required (unit-test row 4: "resource omitted -> client-side validation
+  error"); validate it before any network call, alongside UserIdentifier.
 - Mint the actor token by reusing the existing ClientCredentialsClient instead
   of a hand-rolled client_credentials POST. TokenExchangeClient now lazily
   builds and caches a ClientCredentialsClient sharing its issuer, credentials,
@@ -1330,7 +1353,8 @@ an untrusted endpoint.
 - Verify enforces the full RFC 9068 §2.2 required-claim set
   (iss, sub, aud, exp, iat, client_id), a present kid, and audience
   intersection when audiences are configured, matching Python and TS.
-- The mcp bearer surface uses verifier-first middleware:
+- The mcp bearer surface follows the spec's intended Go idiom of a
+verifier-first middleware:
 - - RequireBearerAuth takes the verifier as a required positional
   argument; trusted issuers and audience live on the verifier, not the
   middleware, so there is no second "issuer" concept and no internal
