@@ -34,7 +34,7 @@ func cardServer(t *testing.T, card map[string]any, status int) (*httptest.Server
 	return srv, &hits
 }
 
-// Spec test 1: discover a healthy agent; the card is returned and a second lookup is
+// Discover a healthy agent; the card is returned and a second lookup is
 // served from cache.
 func TestServiceDiscovery_GetCard_CachesHealthyCard(t *testing.T) {
 	srv, hits := cardServer(t, map[string]any{"name": "Target Agent"}, http.StatusOK)
@@ -56,7 +56,7 @@ func TestServiceDiscovery_GetCard_CachesHealthyCard(t *testing.T) {
 	}
 }
 
-// Spec test 2: discover a card missing name; a discovery error surfaces.
+// Discover a card missing name; a discovery error surfaces.
 func TestServiceDiscovery_GetCard_MissingName(t *testing.T) {
 	srv, _ := cardServer(t, map[string]any{"url": "https://agent.example.com/a2a/jsonrpc"}, http.StatusOK)
 

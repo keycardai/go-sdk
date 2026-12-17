@@ -73,7 +73,7 @@ func oauthErrorResponder(status int, code string) http.HandlerFunc {
 	}
 }
 
-// Spec table row 1: valid user, valid resource → token returned, substitute-user URN
+// Valid user, valid resource → token returned, substitute-user URN
 // sent, and no actor token — the server derives the acting party from the
 // authenticated client.
 func TestImpersonate_FullCall(t *testing.T) {
@@ -158,7 +158,7 @@ func TestImpersonate_WithClientAssertion(t *testing.T) {
 	}
 }
 
-// Spec table row 2: unknown user_identifier → invalid_grant.
+// Unknown user_identifier → invalid_grant.
 func TestImpersonate_UnknownUserIdentifier(t *testing.T) {
 	f := newImpersonateFixture(t, oauthErrorResponder(http.StatusBadRequest, "invalid_grant"))
 
@@ -176,7 +176,7 @@ func TestImpersonate_UnknownUserIdentifier(t *testing.T) {
 	}
 }
 
-// Spec table row 3: client lacks impersonation permission → unauthorized_client.
+// Client lacks impersonation permission → unauthorized_client.
 func TestImpersonate_UnauthorizedClient(t *testing.T) {
 	f := newImpersonateFixture(t, oauthErrorResponder(http.StatusBadRequest, "unauthorized_client"))
 
@@ -194,7 +194,7 @@ func TestImpersonate_UnauthorizedClient(t *testing.T) {
 	}
 }
 
-// Spec table row 4: resource omitted → client-side validation error (resource is required).
+// Resource omitted → client-side validation error (resource is required).
 func TestImpersonate_ResourceRequiredLocally(t *testing.T) {
 	// No fixture — the request must be rejected before any HTTP call.
 	client := NewTokenExchangeClient("http://unused.invalid")
@@ -209,7 +209,7 @@ func TestImpersonate_ResourceRequiredLocally(t *testing.T) {
 	}
 }
 
-// Spec table row 5: scopes omitted → exchange call omits scope param.
+// Scopes omitted → exchange call omits scope param.
 func TestImpersonate_ScopesOmitted(t *testing.T) {
 	f := newImpersonateFixture(t, exchangeOKResponder())
 

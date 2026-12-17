@@ -124,7 +124,7 @@ func serveWithToken(h http.Handler, token string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// Spec row 1: a multi-zone credential is self-describing and resolves per zone.
+// A multi-zone credential is self-describing and resolves per zone.
 func TestMultiZoneClientSecret_ResolvesPerZone(t *testing.T) {
 	cred := mustMultiZone(t, map[string]ClientAuth{
 		"https://zone-a.keycard.cloud": {ClientID: "client-a", ClientSecret: "secret-a"},
@@ -145,7 +145,7 @@ func TestMultiZoneClientSecret_ResolvesPerZone(t *testing.T) {
 	}
 }
 
-// Spec rows 3 + 6: the exchange routes to the resolved zone's credential, and
+// The exchange routes to the resolved zone's credential, and
 // interleaved zones do not leak each other's credentials.
 func TestAuthProvider_ExchangeRoutesToZoneCredential(t *testing.T) {
 	zoneA := newZoneServer(t)
@@ -182,7 +182,7 @@ func TestAuthProvider_ExchangeRoutesToZoneCredential(t *testing.T) {
 	}
 }
 
-// Spec row 5: a resolved zone with no configured credential fails closed.
+// A resolved zone with no configured credential fails closed.
 func TestAuthProvider_MultiZoneUnknownZoneFailsClosed(t *testing.T) {
 	cred := mustMultiZone(t, map[string]ClientAuth{
 		"https://zone-a.keycard.cloud": {ClientID: "client-a", ClientSecret: "secret-a"},
@@ -198,7 +198,7 @@ func TestAuthProvider_MultiZoneUnknownZoneFailsClosed(t *testing.T) {
 	}
 }
 
-// Spec row 4: a request whose zone cannot be resolved fails closed.
+// A request whose zone cannot be resolved fails closed.
 func TestAuthProvider_MultiZoneUnresolvedZoneFailsClosed(t *testing.T) {
 	cred := mustMultiZone(t, map[string]ClientAuth{
 		"https://zone-a.keycard.cloud": {ClientID: "client-a", ClientSecret: "secret-a"},
@@ -215,7 +215,7 @@ func TestAuthProvider_MultiZoneUnresolvedZoneFailsClosed(t *testing.T) {
 	}
 }
 
-// Spec rows 2 + 3 end to end: a request's token issuer selects the zone for both
+// A request's token issuer selects the zone for both
 // verification and the outbound exchange.
 func TestAuthProvider_GrantRoutesByTokenIssuer(t *testing.T) {
 	zoneA := newZoneServer(t)

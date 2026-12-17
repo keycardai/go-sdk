@@ -12,8 +12,7 @@ import (
 	"testing"
 )
 
-// Challenge-resolved issuer pinning: Authorization Code with PKCE unit rows 23 to 28
-// (spec-version 7). Client authentication goes to an issuer resolved from a challenge
+// Challenge-resolved issuer pinning: client authentication goes to an issuer resolved from a challenge
 // only when WithAllowedIssuers lists it.
 
 // resourceMetadataServer serves an RFC 9728 document naming issuer and counts fetches.

@@ -26,9 +26,9 @@ func (f metadataTestTransport) RoundTrip(r *http.Request) (*http.Response, error
 	return f(r)
 }
 
-// Spec row 10 (JWKS caching): a JWKS network failure gates lookups until its backoff elapses.
-// Spec row 11 (JWKS caching): a discovery network failure gates lookups until its backoff elapses.
-// Spec row 20 (JWKS caching): a 429 with Retry-After gates lookups for another kid of the same key set.
+// A JWKS network failure gates lookups until its backoff elapses.
+// A discovery network failure gates lookups until its backoff elapses.
+// A 429 with Retry-After gates lookups for another kid of the same key set.
 func TestKeyringMetadataRetry(t *testing.T) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -99,9 +99,9 @@ func TestKeyringMetadataRetry(t *testing.T) {
 	}
 }
 
-// Spec row 3 (base): network failures start retry pacing.
-// Spec row 5 (base): deterministic failures start no transient backoff.
-// Spec row 6 (base): a caller deadline starts no retry delay.
+// Network failures start retry pacing.
+// Deterministic failures start no transient backoff.
+// A caller deadline starts no retry delay.
 func TestMetadataRetryTransportClassification(t *testing.T) {
 	now := time.Now()
 	for _, cause := range []error{errors.New("unsupported protocol scheme"), errors.New("stopped after 10 redirects"), x509.UnknownAuthorityError{}} {
@@ -115,7 +115,7 @@ func TestMetadataRetryTransportClassification(t *testing.T) {
 	}
 }
 
-// Spec row 3 (base): a peer stream reset before headers is a network failure.
+// A peer stream reset before headers is a network failure.
 func TestMetadataRetryHTTP2StreamReset(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +138,7 @@ func TestMetadataRetryHTTP2StreamReset(t *testing.T) {
 	}
 }
 
-// Spec row 2 (base): the asctime HTTP-date grammar allows both day representations.
+// The asctime HTTP-date grammar allows both day representations.
 func TestMetadataRetryAsctimeDays(t *testing.T) {
 	now := time.Date(2024, 11, 6, 12, 0, 0, 0, time.UTC)
 	for _, header := range []string{"Wed Nov  6 12:00:05 2024", "Wed Nov 06 12:00:05 2024"} {
@@ -148,7 +148,7 @@ func TestMetadataRetryAsctimeDays(t *testing.T) {
 	}
 }
 
-// Spec row 2 (base): an invalid HTTP-date cannot start a 429 delay.
+// An invalid HTTP-date cannot start a 429 delay.
 func TestMetadataRetryRejectsInvalidHTTPDate(t *testing.T) {
 	now := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, header := range []string{"Wed, 01 Jan 2025 00:01 GMT", "Wed, 01 Jan 2025 00:00:05.1 GMT", "Wed, 01 Jan 2025 00:00:05 GMT junk"} {
@@ -158,8 +158,8 @@ func TestMetadataRetryRejectsInvalidHTTPDate(t *testing.T) {
 	}
 }
 
-// Spec row 3 (base): discovery cooldowns are bounded.
-// Spec row 11 (JWKS caching): discovery cooldowns do not survive invalidation.
+// Discovery cooldowns are bounded.
+// Discovery cooldowns do not survive invalidation.
 func TestKeyringMetadataRetryBoundAndInvalidate(t *testing.T) {
 	keyring := NewJWKSOAuthKeyring()
 	clock := newFakeDeviceClock()
@@ -178,7 +178,7 @@ func TestKeyringMetadataRetryBoundAndInvalidate(t *testing.T) {
 	}
 }
 
-// Spec row 11 (authorization server discovery): only cache-backed discovery is paced.
+// Only cache-backed discovery is paced.
 func TestCachedDiscoveryRetryAfter(t *testing.T) {
 	ds := newDiscoveryServer()
 	defer ds.Close()
@@ -206,7 +206,7 @@ func TestCachedDiscoveryRetryAfter(t *testing.T) {
 	}
 }
 
-// Spec row 2 (base): HTTP dates and delta-seconds are honored up to 60 seconds.
+// HTTP dates and delta-seconds are honored up to 60 seconds.
 func TestMetadataRetryAfterCap(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, status := range []int{429, 503} {
@@ -223,7 +223,7 @@ func TestMetadataRetryAfterCap(t *testing.T) {
 	}
 }
 
-// Spec row 3 (base): network failures and 5xx use exponential jitter capped at 30 seconds.
+// Network failures and 5xx use exponential jitter capped at 30 seconds.
 func TestMetadataRetryExponentialCap(t *testing.T) {
 	now := time.Now()
 	for _, err := range []error{context.DeadlineExceeded, &HTTPError{Status: 503}} {
@@ -241,7 +241,7 @@ func TestMetadataRetryExponentialCap(t *testing.T) {
 	}
 }
 
-// Spec row 4 (base): a successful metadata refresh resets the exponential step.
+// A successful metadata refresh resets the exponential step.
 func TestMetadataRetryResetsOnSuccess(t *testing.T) {
 	ds := newDiscoveryServer()
 	defer ds.Close()
@@ -270,7 +270,7 @@ func TestMetadataRetryResetsOnSuccess(t *testing.T) {
 	}
 }
 
-// Spec row 1a (base): an oversized 429 without Retry-After starts no retry delay.
+// An oversized 429 without Retry-After starts no retry delay.
 func TestMetadataRetryOversized429WithoutRetryAfter(t *testing.T) {
 	now := time.Now()
 	if retry := (metadataRetry{}).record(now, oversizedOAuthError(http.StatusTooManyRequests)); retry.failure(now) != nil || !retry.until.IsZero() {

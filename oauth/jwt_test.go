@@ -454,7 +454,7 @@ func captureDefaultSlog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// Spec row 8e: an explicit empty audience list is a configuration error.
+// An explicit empty audience list is a configuration error.
 func TestNewJWTVerifier_RejectsEmptyAudiences(t *testing.T) {
 	_, err := NewJWTVerifier(nil, []string{"https://issuer.example"}, WithAudiences())
 	if _, ok := err.(*ConfigurationError); !ok {
@@ -486,7 +486,7 @@ func TestNewJWTVerifier_SilentWithAudiences(t *testing.T) {
 	}
 }
 
-// Spec row 8g (bearer-token-verification-middleware): explicit unrestricted audience does not emit a warning.
+// Explicit unrestricted audience does not emit a warning.
 func TestNewJWTVerifier_ExplicitAudienceOptOut(t *testing.T) {
 	buf := captureDefaultSlog(t)
 	v := newVerifier(t, &staticTestKeyring{}, []string{testIssuer}, WithAllowAnyAudience())

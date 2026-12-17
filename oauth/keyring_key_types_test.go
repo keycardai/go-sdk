@@ -75,7 +75,7 @@ func assertRSAKey(t *testing.T, got any, want *rsa.PrivateKey) {
 	}
 }
 
-// Spec jwks-caching row 21: with RS256 only, an AKP key does not prevent resolving the RSA key.
+// With RS256 only, an AKP key does not prevent resolving the RSA key.
 func TestJWKSOAuthKeyring_AKPKeyInSetDoesNotFailFetch(t *testing.T) {
 	srv, key := mixedKeyZone(t, akpKey)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
@@ -86,7 +86,7 @@ func TestJWKSOAuthKeyring_AKPKeyInSetDoesNotFailFetch(t *testing.T) {
 	assertRSAKey(t, got, key)
 }
 
-// Spec jwks-caching row 22: an RS256 lookup for a kid naming only an AKP key is key-not-found.
+// An RS256 lookup for a kid naming only an AKP key is key-not-found.
 func TestJWKSOAuthKeyring_KidNamingAKPKeyIsKeyNotFound(t *testing.T) {
 	f := loadMLDSAFixtures(t)
 	k, fetches := sharedAlgorithmKeyring(t, f.Issuer, f.ML65.JWK)
@@ -101,7 +101,7 @@ func TestJWKSOAuthKeyring_KidNamingAKPKeyIsKeyNotFound(t *testing.T) {
 	}
 }
 
-// Spec jwks-caching row 23: an unregistered kty, an OKP key, and an RSA entry
+// An unregistered kty, an OKP key, and an RSA entry
 // missing n are skipped; k1 resolves to the RSA key.
 func TestJWKSOAuthKeyring_UnusableEntriesAreSkipped(t *testing.T) {
 	srv, key := mixedKeyZone(t,
@@ -123,7 +123,7 @@ func TestJWKSOAuthKeyring_UnusableEntriesAreSkipped(t *testing.T) {
 	}
 }
 
-// Spec row 23a: an AKP entry listed before an RSA key with the same kid does
+// An AKP entry listed before an RSA key with the same kid does
 // not shadow the RSA key, which resolves with one JWKS fetch.
 func TestJWKSOAuthKeyring_UnusableEntryDoesNotShadowUsableKey(t *testing.T) {
 	akp := maps.Clone(akpKey)

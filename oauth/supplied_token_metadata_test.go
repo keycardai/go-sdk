@@ -31,16 +31,15 @@ func TestSuppliedTokenMetadata(t *testing.T) {
 	type grant func(context.Context) (*TokenResponse, error)
 	for _, tc := range []struct {
 		name string
-		row  int
 		new  func(string, *AuthorizationServerMetadata, *http.Client, ApplicationCredential) grant
 	}{
-		{"exchange", 32, func(issuer string, md *AuthorizationServerMetadata, httpClient *http.Client, credential ApplicationCredential) grant {
+		{"exchange", func(issuer string, md *AuthorizationServerMetadata, httpClient *http.Client, credential ApplicationCredential) grant {
 			client := NewTokenExchangeClient(issuer, WithTokenExchangeMetadata(md), WithTokenExchangeHTTPClient(httpClient), WithTokenExchangeCredential(credential))
 			return func(ctx context.Context) (*TokenResponse, error) {
 				return client.ExchangeToken(ctx, TokenExchangeRequest{SubjectToken: "subject"})
 			}
 		}},
-		{"credentials", 13, func(issuer string, md *AuthorizationServerMetadata, httpClient *http.Client, credential ApplicationCredential) grant {
+		{"credentials", func(issuer string, md *AuthorizationServerMetadata, httpClient *http.Client, credential ApplicationCredential) grant {
 			client := NewClientCredentialsClient(issuer, WithCCMetadata(md), WithCCHTTPClient(httpClient), WithCCCredential(credential))
 			return func(ctx context.Context) (*TokenResponse, error) {
 				return client.RequestToken(ctx, ClientCredentialsRequest{})
@@ -82,8 +81,8 @@ func TestSuppliedTokenMetadata(t *testing.T) {
 			}
 			md := AuthorizationServerMetadata{Issuer: server.URL, TokenEndpoint: server.URL + tokenPath}
 
-			// Spec rows 32 and 13: use supplied metadata and preserve the selected issuer.
-			t.Run(fmt.Sprintf("row_%d_authentication", tc.row), func(t *testing.T) {
+			// Use supplied metadata and preserve the selected issuer.
+			t.Run("authenticates with supplied metadata", func(t *testing.T) {
 				for _, issuer := range []string{"", server.URL + "/"} {
 					credential := &suppliedMetadataCredential{}
 					if _, err := tc.new(issuer, &md, server.Client(), credential)(t.Context()); err != nil {
@@ -100,16 +99,16 @@ func TestSuppliedTokenMetadata(t *testing.T) {
 				}
 			})
 
-			// Spec rows 33, 34, 36 and 14, 15, 17: invalid metadata is a configuration error.
+			// Invalid metadata is a configuration error.
 			for _, invalid := range []struct {
-				offset           int
+				name             string
 				issuer, endpoint string
 			}{
-				{1, "https://other.example", md.TokenEndpoint},
-				{2, server.URL, ""},
-				{4, server.URL, "http://token.example/custom"},
+				{"issuer mismatch", "https://other.example", md.TokenEndpoint},
+				{"missing endpoint", server.URL, ""},
+				{"non-loopback HTTP endpoint", server.URL, "http://token.example/custom"},
 			} {
-				t.Run(fmt.Sprintf("row_%d_invalid_metadata", tc.row+invalid.offset), func(t *testing.T) {
+				t.Run(invalid.name, func(t *testing.T) {
 					input := AuthorizationServerMetadata{Issuer: md.Issuer, TokenEndpoint: invalid.endpoint}
 					_, err := tc.new(invalid.issuer, &input, server.Client(), nil)(t.Context())
 					if !errors.As(err, new(*ConfigurationError)) {
@@ -119,8 +118,8 @@ func TestSuppliedTokenMetadata(t *testing.T) {
 				})
 			}
 
-			// Spec rows 35 and 16: issuer-only clients discover once within the TTL.
-			t.Run(fmt.Sprintf("row_%d_issuer_only", tc.row+3), func(t *testing.T) {
+			// Issuer-only clients discover once within the TTL.
+			t.Run("discovers once with issuer only", func(t *testing.T) {
 				call := tc.new(server.URL, nil, server.Client(), nil)
 				for range 2 {
 					if _, err := call(t.Context()); err != nil {
@@ -130,8 +129,8 @@ func TestSuppliedTokenMetadata(t *testing.T) {
 				assertRequests(t, request{"GET", discoveryPath}, request{"POST", tokenPath}, request{"POST", tokenPath})
 			})
 
-			// Spec rows 36a and 17a: accept loopback HTTP.
-			t.Run(fmt.Sprintf("row_%da_loopback", tc.row+4), func(t *testing.T) {
+			// Accept loopback HTTP.
+			t.Run("allows loopback HTTP", func(t *testing.T) {
 				input := AuthorizationServerMetadata{Issuer: md.Issuer, TokenEndpoint: loopback.URL + tokenPath}
 				if _, err := tc.new("", &input, loopback.Client(), nil)(t.Context()); err != nil {
 					t.Fatal(err)
@@ -139,8 +138,8 @@ func TestSuppliedTokenMetadata(t *testing.T) {
 				assertRequests(t, request{"POST", tokenPath})
 			})
 
-			// Spec rows 36b and 17b: return the redirect as an HTTP error.
-			t.Run(fmt.Sprintf("row_%db_redirect", tc.row+4), func(t *testing.T) {
+			// Return the redirect as an HTTP error.
+			t.Run("rejects redirects", func(t *testing.T) {
 				input := AuthorizationServerMetadata{Issuer: md.Issuer, TokenEndpoint: server.URL + "/redirect"}
 				_, err := tc.new("", &input, server.Client(), nil)(t.Context())
 				var httpErr *HTTPError

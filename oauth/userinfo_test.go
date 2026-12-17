@@ -48,7 +48,7 @@ func claimsHandler(claims map[string]any) http.HandlerFunc {
 	}
 }
 
-// Spec row 1: valid token, endpoint returns claims JSON.
+// Valid token, endpoint returns claims JSON.
 func TestFetchUserInfo(t *testing.T) {
 	server, requests := userInfoServer(t, claimsHandler(map[string]any{
 		"sub":    "user-123",
@@ -90,7 +90,7 @@ func TestFetchUserInfo(t *testing.T) {
 	}
 }
 
-// Spec row 6: unknown claims beyond the common set are preserved.
+// Unknown claims beyond the common set are preserved.
 func TestFetchUserInfo_UnknownClaimsPreserved(t *testing.T) {
 	server, _ := userInfoServer(t, claimsHandler(map[string]any{
 		"sub":              "user-123",
@@ -131,7 +131,7 @@ func TestFetchUserInfo_PreDiscoveredMetadataSkipsDiscovery(t *testing.T) {
 	}
 }
 
-// Spec row 4: metadata without userinfo_endpoint fails before any HTTP request.
+// Metadata without userinfo_endpoint fails before any HTTP request.
 func TestFetchUserInfo_MissingEndpointFailsBeforeRequest(t *testing.T) {
 	var called bool
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -157,7 +157,7 @@ func TestFetchUserInfo_MissingEndpointFailsBeforeRequest(t *testing.T) {
 	}
 }
 
-// Spec row 2: response missing sub is a protocol error.
+// Response missing sub is a protocol error.
 func TestFetchUserInfo_MissingSub(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -187,7 +187,7 @@ func TestFetchUserInfo_MissingSub(t *testing.T) {
 	}
 }
 
-// Spec row 3: a 401 challenge surfaces as a typed error carrying the challenge's code.
+// A 401 challenge surfaces as a typed error carrying the challenge's code.
 func TestFetchUserInfo_ChallengeErrors(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -271,7 +271,7 @@ func TestFetchUserInfo_ChallengeErrors(t *testing.T) {
 	}
 }
 
-// Spec row 5: an application/jwt body is a protocol error naming the content type.
+// An application/jwt body is a protocol error naming the content type.
 func TestFetchUserInfo_SignedResponseRejected(t *testing.T) {
 	server, _ := userInfoServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/jwt")
@@ -416,7 +416,7 @@ func TestFetchUserInfo_EmptyAccessToken(t *testing.T) {
 	}
 }
 
-// Spec row 7: userinfo_endpoint and end_session_endpoint are typed on the metadata.
+// Userinfo_endpoint and end_session_endpoint are typed on the metadata.
 func TestFetchAuthorizationServerMetadata_OIDCFields(t *testing.T) {
 	var issuer string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -463,7 +463,7 @@ func TestFetchAuthorizationServerMetadata_OIDCFields(t *testing.T) {
 	}
 }
 
-// Spec row 8: the OIDC fields are absent, not zero-rendered, when the server omits them.
+// The OIDC fields are absent, not zero-rendered, when the server omits them.
 func TestFetchAuthorizationServerMetadata_OIDCFieldsAbsent(t *testing.T) {
 	var issuer string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

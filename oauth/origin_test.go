@@ -39,7 +39,7 @@ func TestValidOrigin(t *testing.T) {
 	}
 }
 
-// The pairs are Credential Placement's Unit row 48, for default_allow_redirect.
+// The pairs exercise the default redirect policy.
 func TestOriginOf(t *testing.T) {
 	tests := []struct {
 		a, b string

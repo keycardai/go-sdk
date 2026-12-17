@@ -59,10 +59,10 @@ Conventional commits, `type(scope): description`. Validated on PRs with `cz chec
 
 - Fill in the Docs impact line from `.github/pull_request_template.md`: `none` only when nothing an SDK user can see changed, otherwise a keycardai/docs PR or a Linear issue for the docs work. PRs opened through the API or `gh pr create --body` don't get the template, so copy the section into the body.
 
-## Spec first
+## Public requirements
 
-- Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
-- Tests here cite rows in a comment above the test, not in the name, e.g. `// Spec row 1: valid token, endpoint returns claims JSON.` (`oauth/userinfo_test.go`, `mcp/multizone_test.go`). Do the same for new spec-driven tests.
+- Describe the required behavior inline in comments, tests, docs, changelogs, and PR descriptions. Do not reference non-public documents.
+- Name tests for the behavior they verify, not for a row number.
 
 ## Testing rule
 

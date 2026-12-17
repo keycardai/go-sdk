@@ -81,7 +81,7 @@ func newSingleZoneProvider(t *testing.T, zoneURL string) *AuthProvider {
 	return provider
 }
 
-// Spec row 3 (token-exchange): a configured client secret authenticates the grant with Basic.
+// A configured client secret authenticates the grant with Basic.
 func TestGrant_AuthenticatesWithClientSecret(t *testing.T) {
 	zone := newGrantTokenServer(t)
 	provider := newSingleZoneProvider(t, zone.URL)
@@ -91,8 +91,8 @@ func TestGrant_AuthenticatesWithClientSecret(t *testing.T) {
 	})
 }
 
-// Spec row 4b (client-credentials and token-exchange): the grant client supplies assertion authentication.
-// Spec row 6 (impersonation): a configured assertion credential authenticates the substitute-user exchange.
+// The grant client supplies assertion authentication.
+// A configured assertion credential authenticates the substitute-user exchange.
 func TestGrant_AuthenticatesWithWebIdentity(t *testing.T) {
 	zone := newGrantTokenServer(t)
 	provider, err := NewAuthProvider(WithZoneURL(zone.URL), WithApplicationCredential(
@@ -123,7 +123,7 @@ func TestGrant_AuthenticatesWithWebIdentity(t *testing.T) {
 	})
 }
 
-// Spec rows 3 and 6 (multi-zone-support): each zone's client authenticates with its own credential.
+// Each zone's client authenticates with its own credential.
 func TestGrant_AuthenticatesWithResolvedZoneCredential(t *testing.T) {
 	zoneA, zoneB := newGrantTokenServer(t), newGrantTokenServer(t)
 	provider, err := NewAuthProvider(WithApplicationCredential(mustMultiZone(t, map[string]ClientAuth{

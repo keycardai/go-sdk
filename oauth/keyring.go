@@ -463,7 +463,7 @@ func (k *JWKSOAuthKeyring) selectAndCache(keys jwksKeys, id verificationKeyID, s
 		expiresAt: k.now().Add(k.cfg.keyTTL),
 	}
 	// Bound the key cache: once over the configured size, evict entries other than
-	// the one just inserted. Eviction order is unspecified (the spec permits this).
+	// the one just inserted. Eviction order is unspecified.
 	for k.cfg.maxKeyCache > 0 && len(k.keyCache) > k.cfg.maxKeyCache {
 		evicted := false
 		for old := range k.keyCache {

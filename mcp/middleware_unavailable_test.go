@@ -147,7 +147,7 @@ func TestRequireBearerAuth_UnknownKidIs401(t *testing.T) {
 	}
 }
 
-// Spec jwks-caching row 22: a token whose kid names only an ML-DSA ("AKP") key
+// A token whose kid names only an ML-DSA ("AKP") key
 // in the zone's key set is an invalid token, not a key-fetch failure.
 func TestRequireBearerAuth_KidNamingAKPKeyIs401(t *testing.T) {
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)

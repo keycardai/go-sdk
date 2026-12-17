@@ -15,11 +15,8 @@ import (
 	"testing"
 )
 
-// Spec rows are the Sending requests rows of
-// specs/delegated-access/access-context.md in keycard-sdk-spec.
-
 // fakeResource is the base http.RoundTripper under the AccessContext client.
-// It answers without a network, so tests can use the spec's https origins. It
+// It answers without a network, so tests can use HTTPS origins. It
 // records each request it receives.
 type fakeResource struct {
 	// redirects maps scheme://host/path to the Location of a 302.
@@ -122,123 +119,96 @@ func TestAccessContextHTTPClient(t *testing.T) {
 		clientCase
 		want []sentRequest
 	}{
-		// Spec row 17.
 		{clientCase{name: "scheme placement replaces Authorization", url: "/mcp",
 			header: http.Header{"Authorization": {"Bearer old"}},
 			tokens: map[string]*TokenResponse{testResource: apiKeyToken("k", `{"in":"scheme","name":"Token","scheme_parameter":"token"}`)}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"Authorization": {"Token token=k"}})}},
-		// Spec row 18.
 		{clientCase{name: "header placement removes Authorization", url: "/mcp",
 			header: http.Header{"Authorization": {"Bearer old"}}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 19.
 		{clientCase{name: "query placement removes Authorization", url: "/mcp",
 			header: http.Header{"Authorization": {"Bearer old"}},
 			tokens: map[string]*TokenResponse{testResource: queryToken("k")}},
 			[]sentRequest{sent("https://api.example/mcp?api_key=k", http.Header{})}},
-		// Spec row 20.
 		{clientCase{name: "header replaces any case", url: "/mcp",
 			header: http.Header{"x-api-key": {"old"}}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 21.
 		{clientCase{name: "query value form-encoded", url: "/mcp?x=1",
 			tokens: map[string]*TokenResponse{testResource: queryToken("a b&c")}},
 			[]sentRequest{sent("https://api.example/mcp?x=1&api_key=a+b%26c", http.Header{})}},
-		// Spec row 22.
 		{clientCase{name: "query replaces every parameter of that name", url: "/mcp?api_key=old&x=1&api_key=old2&y=%2F",
 			tokens: map[string]*TokenResponse{testResource: queryToken("k")}},
 			[]sentRequest{sent("https://api.example/mcp?x=1&y=%2F&api_key=k", http.Header{})}},
-		// Spec row 23.
 		{clientCase{name: "query compares the decoded name with case", url: "/mcp?api%5Fkey=old&API_KEY=1",
 			tokens: map[string]*TokenResponse{testResource: queryToken("k")}},
 			[]sentRequest{sent("https://api.example/mcp?API_KEY=1&api_key=k", http.Header{})}},
-		// Spec row 24.
 		{clientCase{name: "cookie replaces that cookie", url: "/mcp",
 			header: http.Header{"Cookie": {"a=1; X-API-KEY=old; b=2"}},
 			tokens: map[string]*TokenResponse{testResource: apiKeyToken("k", `{"in":"cookie","name":"X-API-KEY"}`)}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"Cookie": {"a=1; b=2; X-API-KEY=k"}})}},
-		// Spec row 25.
 		{clientCase{name: "cookie compares the name with case", url: "/mcp",
 			header: http.Header{"Cookie": {"x-api-key=1"}},
 			tokens: map[string]*TokenResponse{testResource: apiKeyToken("k", `{"in":"cookie","name":"X-API-KEY"}`)}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"Cookie": {"x-api-key=1; X-API-KEY=k"}})}},
-		// Spec row 26.
 		{clientCase{name: "two Cookie headers end as one", url: "/mcp",
 			header: http.Header{"Cookie": {"X-API-KEY=a; b=2", "X-API-KEY=c"}},
 			tokens: map[string]*TokenResponse{testResource: apiKeyToken("k", `{"in":"cookie","name":"X-API-KEY"}`)}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"Cookie": {"b=2; X-API-KEY=k"}})}},
-		// Spec row 29.
 		{clientCase{name: "resources that do not match go out unchanged", url: "/x",
 			tokens: map[string]*TokenResponse{"api.example": keyToken("k"), "urn:example:api": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/x", http.Header{})}},
-		// Spec row 30.
 		{clientCase{name: "http localhost resource", url: "http://localhost:8080/mcp",
 			tokens: map[string]*TokenResponse{"http://localhost:8080": keyToken("k")}},
 			[]sentRequest{sent("http://localhost:8080/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 30.
 		{clientCase{name: "http IPv4 loopback resource", url: "http://127.0.0.1/mcp",
 			tokens: map[string]*TokenResponse{"http://127.0.0.1": keyToken("k")}},
 			[]sentRequest{sent("http://127.0.0.1/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 30.
 		{clientCase{name: "http IPv6 loopback resource", url: "http://[::1]:3000/mcp",
 			tokens: map[string]*TokenResponse{"http://[::1]:3000": keyToken("k")}},
 			[]sentRequest{sent("http://[::1]:3000/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 31.
 		{clientCase{name: "default port matches absent port", url: "/mcp",
 			tokens: map[string]*TokenResponse{"https://api.example:443": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 32.
 		{clientCase{name: "another origin goes out unchanged", url: "https://other.example/x",
 			header: http.Header{"Authorization": {"Bearer app"}}},
 			[]sentRequest{sent("https://other.example/x", http.Header{"Authorization": {"Bearer app"}})}},
-		// Spec row 32. Hosts compare by ASCII case only, so apİ.example (U+0130)
+		// Hosts compare by ASCII case only, so apİ.example (U+0130)
 		// is another origin.
 		{clientCase{name: "non-ASCII look-alike host goes out unchanged", url: "https://ap\u0130.example/x"},
 			[]sentRequest{sent("https://ap%C4%B0.example/x", http.Header{})}},
-		// Spec row 33.
 		{clientCase{name: "longest path /a/b", url: "/a/b/c",
 			tokens: map[string]*TokenResponse{testResource + "/a": keyToken("ka"), testResource + "/a/b": keyToken("kab")}},
 			[]sentRequest{sent("https://api.example/a/b/c", http.Header{"X-Api-Key": {"kab"}})}},
-		// Spec row 33.
 		{clientCase{name: "longest path /a", url: "/a/x",
 			tokens: map[string]*TokenResponse{testResource + "/a": keyToken("ka"), testResource + "/a/b": keyToken("kab")}},
 			[]sentRequest{sent("https://api.example/a/x", http.Header{"X-Api-Key": {"ka"}})}},
-		// Spec row 33.
 		{clientCase{name: "/ab is not under /a", url: "/ab",
 			tokens: map[string]*TokenResponse{testResource + "/a": keyToken("ka"), testResource + "/a/b": keyToken("kab")}},
 			[]sentRequest{sent("https://api.example/ab", http.Header{})}},
-		// Spec row 33a.
 		{clientCase{name: "trailing slash resource, /mcp", url: "/mcp",
 			tokens: map[string]*TokenResponse{testResource + "/mcp/": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/mcp", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 33a.
 		{clientCase{name: "trailing slash resource, /mcp/x", url: "/mcp/x",
 			tokens: map[string]*TokenResponse{testResource + "/mcp/": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/mcp/x", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 33a.
 		{clientCase{name: "trailing slash resource, /mcpx", url: "/mcpx",
 			tokens: map[string]*TokenResponse{testResource + "/mcp/": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/mcpx", http.Header{})}},
-		// Spec row 33b.
 		{clientCase{name: "resource without a path", url: "/x",
 			tokens: map[string]*TokenResponse{"https://api.example": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/x", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 33b.
 		{clientCase{name: "resource with path /", url: "/x",
 			tokens: map[string]*TokenResponse{"https://api.example/": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/x", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 36.
 		{clientCase{name: "token set after the client is created", url: "/x",
 			setup: func(ac *AccessContext) { ac.SetToken(testResource, keyToken("new")) }},
 			[]sentRequest{sent("https://api.example/x", http.Header{"X-Api-Key": {"new"}})}},
-		// Spec row 40.
 		{clientCase{name: "same-origin redirect with explicit default port", url: "/old",
 			redirects: map[string]string{"https://api.example/old": "https://api.example:443/mcp"}},
 			[]sentRequest{
 				sent("https://api.example/old", http.Header{"X-Api-Key": {"k"}}),
 				sent("https://api.example:443/mcp", http.Header{"X-Api-Key": {"k"}, "Referer": {"https://api.example/old"}}),
 			}},
-		// Spec row 41.
 		{clientCase{name: "query placed on a same-origin redirect", url: "/old",
 			tokens:    map[string]*TokenResponse{testResource: queryToken("k")},
 			redirects: map[string]string{"https://api.example/old": "/mcp"}},
@@ -246,7 +216,6 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://api.example/old?api_key=k", http.Header{}),
 				sent("https://api.example/mcp?api_key=k", http.Header{"Referer": {"https://api.example/old"}}),
 			}},
-		// Spec row 44.
 		{clientCase{name: "allowed hop to another origin drops placed names", url: "/mcp",
 			header:        http.Header{"X-User": {"caller-value"}},
 			allowRedirect: allowAllRedirects,
@@ -257,7 +226,6 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://api.example/mcp?pw=the-password", http.Header{"X-User": {"the-user"}}),
 				sent("https://other.example/mcp", http.Header{"Referer": {"https://api.example/mcp"}}),
 			}},
-		// Spec row 45.
 		{clientCase{name: "hop under another resource", url: "/a/1",
 			tokens:    map[string]*TokenResponse{testResource + "/a": keyToken("ka"), testResource + "/b": keyToken("kb")},
 			redirects: map[string]string{"https://api.example/a/1": "/b/2"}},
@@ -265,14 +233,12 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://api.example/a/1", http.Header{"X-Api-Key": {"ka"}}),
 				sent("https://api.example/b/2", http.Header{"Referer": {"https://api.example/a/1"}}),
 			}},
-		// Spec row 46.
 		{clientCase{name: "request without a credential does not gain one", url: "https://other.example/x",
 			redirects: map[string]string{"https://other.example/x": "https://api.example/x"}},
 			[]sentRequest{
 				sent("https://other.example/x", http.Header{}),
 				sent("https://api.example/x", http.Header{"Referer": {"https://other.example/x"}}),
 			}},
-		// Spec row 46a.
 		{clientCase{name: "hop back under the resource after leaving it", url: "/a/1",
 			tokens: map[string]*TokenResponse{testResource + "/a": keyToken("k")},
 			redirects: map[string]string{
@@ -284,7 +250,6 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://api.example/public", http.Header{"Referer": {"https://api.example/a/1"}}),
 				sent("https://api.example/a/admin", http.Header{"Referer": {"https://api.example/public"}}),
 			}},
-		// Spec row 46b.
 		{clientCase{name: "hop back to the origin after leaving it", url: "/a/1",
 			allowRedirect: allowAllRedirects,
 			tokens:        map[string]*TokenResponse{testResource + "/a": keyToken("k")},
@@ -297,7 +262,6 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://other.example/x", http.Header{"Referer": {"https://api.example/a/1"}}),
 				sent("https://api.example/a/2", http.Header{"Referer": {"https://other.example/x"}}),
 			}},
-		// Spec row 46c.
 		{clientCase{name: "hop without the credential drops caller Authorization", url: "/a/1",
 			header:    http.Header{"Authorization": {"Bearer app"}, "authorization": {"Bearer mixed-case"}},
 			tokens:    map[string]*TokenResponse{testResource + "/a": keyToken("k")},
@@ -315,7 +279,6 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent(testResource+"/public", http.Header{"Authorization": {"Bearer app"}}),
 				sent(testResource+"/a/1", http.Header{"Referer": {testResource + "/public"}}),
 			}},
-		// Spec row 47.
 		{clientCase{name: "allowed hop drops the placed query parameter from Location", url: "/mcp",
 			allowRedirect: allowAllRedirects,
 			tokens:        map[string]*TokenResponse{testResource: queryToken("k")},
@@ -324,27 +287,21 @@ func TestAccessContextHTTPClient(t *testing.T) {
 				sent("https://api.example/mcp?api_key=k", http.Header{}),
 				sent("https://other.example/mcp?x=1", http.Header{"Referer": {"https://api.example/mcp"}}),
 			}},
-		// Spec row 49.
 		{clientCase{name: "..b is not a dot segment", url: "/a/..b/x",
 			tokens: map[string]*TokenResponse{testResource + "/a": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/a/..b/x", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 49a.
 		{clientCase{name: "%2F stays encoded", url: "/api/v4/projects/group%2Fproject",
 			tokens: map[string]*TokenResponse{testResource + "/api/v4": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/api/v4/projects/group%2Fproject", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 49b.
 		{clientCase{name: "escape hex digits compare without case", url: "/api/v4/projects/team%2fapp/issues",
 			tokens: map[string]*TokenResponse{testResource + "/api/v4/projects/team%2Fapp": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/api/v4/projects/team%2fapp/issues", http.Header{"X-Api-Key": {"k"}})}},
-		// Spec row 49b.
 		{clientCase{name: "%2F is not a segment boundary", url: "/api/v4/projects/team%2Fapp%2Fsub/issues",
 			tokens: map[string]*TokenResponse{testResource + "/api/v4/projects/team%2Fapp": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/api/v4/projects/team%2Fapp%2Fsub/issues", http.Header{})}},
-		// Spec row 49c.
 		{clientCase{name: "%2F after the resource path", url: "/api/v4/groups/team%2Fsub/projects",
 			tokens: map[string]*TokenResponse{testResource + "/api/v4/groups/team": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/api/v4/groups/team%2Fsub/projects", http.Header{})}},
-		// Spec row 49d.
 		{clientCase{name: "escaped unreserved character", url: "/~user/x",
 			tokens: map[string]*TokenResponse{testResource + "/%7Euser": keyToken("k")}},
 			[]sentRequest{sent("https://api.example/~user/x", http.Header{"X-Api-Key": {"k"}})}},
@@ -384,11 +341,9 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		// wantHop is the hop a redirect_refused message names.
 		wantHop string
 	}{
-		// Spec row 27.
 		{clientCase: clientCase{name: "Keycard-API-Key without method", url: "/x",
 			tokens: map[string]*TokenResponse{testResource: {AccessToken: key, TokenType: TokenTypeKeycardAPIKey}}},
 			wantReason: PlacementInvalidMethod, wantTokenType: TokenTypeKeycardAPIKey},
-		// Spec row 28.
 		{clientCase: clientCase{name: "http resource not loopback", url: "http://api.example/x",
 			tokens: map[string]*TokenResponse{"http://api.example": keyToken(key)}},
 			wantReason: PlacementInvalidOrigin, wantTokenType: TokenTypeKeycardAPIKey},
@@ -400,97 +355,75 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 		{clientCase: clientCase{name: "nil token", url: "/x",
 			tokens: map[string]*TokenResponse{testResource: nil}},
 			wantReason: PlacementInvalidCredential},
-		// The spec's loopback hosts are localhost, 127.0.0.0/8 and ::1. An
+		// The accepted loopback hosts are localhost, 127.0.0.0/8 and ::1. An
 		// IPv4-mapped IPv6 address is not one of them.
 		{clientCase: clientCase{name: "IPv4-mapped loopback is not loopback", url: "http://[::ffff:127.0.0.1]/x",
 			tokens: map[string]*TokenResponse{"http://[::ffff:127.0.0.1]": keyToken(key)}},
 			wantReason: PlacementInvalidOrigin, wantTokenType: TokenTypeKeycardAPIKey},
-		// Spec row 33c.
 		{clientCase: clientCase{name: "two resources tie", url: "/mcp/x",
 			tokens: map[string]*TokenResponse{testResource + "/mcp": keyToken(key), testResource + "/mcp/": keyToken(key)}},
 			wantReason: PlacementAmbiguousResource},
-		// Spec row 34.
 		{clientCase: clientCase{name: "resource error", url: "/x",
 			setup: func(ac *AccessContext) { ac.SetResourceError(testResource, ErrorDetail{Message: "exchange failed"}) }},
 			wantAccess: "exchange failed"},
-		// Spec row 34a.
 		{clientCase: clientCase{name: "resource error before origin validation", url: "http://api.example/x",
 			setup: func(ac *AccessContext) {
 				ac.SetResourceError("http://api.example", ErrorDetail{Message: "exchange failed"})
 			}},
 			wantAccess: "exchange failed"},
-		// Spec row 35.
 		{clientCase: clientCase{name: "global error, request on the origin", url: "/x",
 			tokens: map[string]*TokenResponse{}, setup: globalError},
 			wantAccess: "global failure"},
-		// Spec row 35.
 		{clientCase: clientCase{name: "global error, request to another origin", url: "https://other.example/x",
 			tokens: map[string]*TokenResponse{}, setup: globalError},
 			wantAccess: "global failure"},
-		// Spec row 37.
 		{clientCase: clientCase{name: "connect failure", url: "/mcp", fail: true,
 			tokens: map[string]*TokenResponse{testResource: queryToken(key)}},
 			wantSent: []string{"https://api.example/mcp?api_key=" + key}},
-		// Spec row 38.
 		{clientCase: clientCase{name: "redirect to another host", url: "/mcp",
 			redirects: map[string]string{"https://api.example/mcp": "https://other.example/mcp"}},
 			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "https://other.example"},
-		// Spec row 38.
 		{clientCase: clientCase{name: "redirect to http", url: "/mcp",
 			redirects: map[string]string{"https://api.example/mcp": "http://api.example/mcp"}},
 			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "http://api.example"},
-		// Spec row 38.
 		{clientCase: clientCase{name: "redirect to another port", url: "/mcp",
 			redirects: map[string]string{"https://api.example/mcp": "https://api.example:8443/mcp"}},
 			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "https://api.example:8443"},
-		// Spec row 38.
 		{clientCase: clientCase{name: "redirect to a non-ASCII look-alike host", url: "/mcp",
 			redirects: map[string]string{"https://api.example/mcp": "https://ap\u0130.example/mcp"}},
 			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "https://ap\u0130.example"},
-		// Spec row 39.
 		{clientCase: clientCase{name: "refused redirect Location holds the key", url: "/mcp",
 			tokens:    map[string]*TokenResponse{testResource: queryToken(key)},
 			redirects: map[string]string{"https://api.example/mcp": "https://other.example/mcp?api_key=" + key}},
 			wantSent: []string{"https://api.example/mcp?api_key=" + key}, wantReason: PlacementRedirectRefused, wantHop: "https://other.example"},
-		// Spec row 42.
 		{clientCase: clientCase{name: "second hop refused", url: "/a",
 			redirects: map[string]string{
 				"https://api.example/a": "/b",
 				"https://api.example/b": "https://other.example/c",
 			}},
 			wantSent: []string{"https://api.example/a", "https://api.example/b"}, wantReason: PlacementRedirectRefused, wantHop: "https://other.example"},
-		// Spec row 43.
 		{clientCase: clientCase{name: "allowRedirect refuses a same-origin hop", url: "/mcp", allowRedirect: refuseAll,
 			redirects: map[string]string{"https://api.example/mcp": "/other"}},
 			wantSent: []string{"https://api.example/mcp"}, wantReason: PlacementRedirectRefused, wantHop: "https://api.example"},
-		// Spec row 47.
 		{clientCase: clientCase{name: "default allowRedirect", url: "/mcp",
 			tokens:    map[string]*TokenResponse{testResource: queryToken(key)},
 			redirects: map[string]string{"https://api.example/mcp": "https://other.example/mcp?api_key=" + key + "&x=1"}},
 			wantSent: []string{"https://api.example/mcp?api_key=" + key}, wantReason: PlacementRedirectRefused, wantHop: "https://other.example"},
-		// Spec row 48.
 		{clientCase: clientCase{name: "encoded dot-dot segment", url: "/a/%2e%2e/b/x", tokens: twoResources},
 			wantReason: PlacementInvalidPath},
-		// Spec row 48.
 		{clientCase: clientCase{name: "dot-dot segment", url: "/a/../b/x", tokens: twoResources},
 			wantReason: PlacementInvalidPath},
-		// Spec row 48.
 		{clientCase: clientCase{name: "encoded dot segment", url: "/a/%2E/x", tokens: twoResources},
 			wantReason: PlacementInvalidPath},
-		// Spec row 48.
 		{clientCase: clientCase{name: "dot segment", url: "/a/./x", tokens: twoResources},
 			wantReason: PlacementInvalidPath},
-		// Spec row 48a.
 		{clientCase: clientCase{name: "encoded dot-dot and slash", url: "/a/%2e%2e%2fb/x", tokens: twoResources},
 			wantReason: PlacementInvalidPath},
-		// Spec row 48a.
 		{clientCase: clientCase{name: "upper-case encoded dot-dot and slash", url: "/a/%2E%2E%2Fb/x", tokens: twoResources},
 			wantReason: PlacementInvalidPath},
-		// Spec row 50.
 		{clientCase: clientCase{name: "redirect hop with a dot-dot segment", url: "/a",
 			redirects: map[string]string{"https://api.example/a": "/a/%2e%2e/b"}},
 			wantSent: []string{"https://api.example/a"}, wantReason: PlacementInvalidPath},
-		// Spec row 51.
 		{clientCase: clientCase{name: "too many redirects", url: "/a", redirects: loop},
 			wantSent: loopSent, wantReason: PlacementTooManyRedirects, wantTokenType: TokenTypeKeycardAPIKey},
 	} {
@@ -563,7 +496,7 @@ func TestAccessContextHTTPClient_Errors(t *testing.T) {
 	}
 }
 
-// Spec row 42. The test also checks the arguments of each allowRedirect call.
+// The test also checks the arguments of each allowRedirect call.
 func TestAccessContextHTTPClient_AllowRedirectArguments(t *testing.T) {
 	var calls [][2]string
 	record := func(from, to *url.URL) bool {
@@ -599,7 +532,7 @@ func TestAccessContextHTTPClient_AllowRedirectArguments(t *testing.T) {
 	}
 }
 
-// Spec row 52. The client's Do works as a function value passed to code that does
+// The client's Do works as a function value passed to code that does
 // not have the AccessContext.
 func TestAccessContextHTTPClient_UsedAlone(t *testing.T) {
 	resource := &fakeResource{}

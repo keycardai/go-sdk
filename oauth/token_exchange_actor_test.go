@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Spec row 23: each exchange sends the source's current token as a JWT.
+// Each exchange sends the source's current token as a JWT.
 func TestTokenExchangeClient_FetchesActorPerExchange(t *testing.T) {
 	zone := newFakeZone(t)
 	zone.script(stepToken)
@@ -47,7 +47,7 @@ func TestTokenExchangeClient_FetchesActorPerExchange(t *testing.T) {
 	}
 }
 
-// Spec row 24: explicit actor values win without calling the source.
+// Explicit actor values win without calling the source.
 func TestTokenExchangeClient_ExplicitActorOverridesSource(t *testing.T) {
 	zone := newFakeZone(t)
 	zone.script(stepToken)
@@ -74,7 +74,7 @@ func TestTokenExchangeClient_ExplicitActorOverridesSource(t *testing.T) {
 	}
 }
 
-// Spec row 25: impersonation skips the source and sends no actor fields.
+// Impersonation skips the source and sends no actor fields.
 func TestTokenExchangeClient_ImpersonationSkipsActor(t *testing.T) {
 	zone := newFakeZone(t)
 	zone.script(stepToken)
@@ -98,7 +98,7 @@ func TestTokenExchangeClient_ImpersonationSkipsActor(t *testing.T) {
 	}
 }
 
-// Spec row 26: typed source errors pass through, and untyped errors keep their cause.
+// Typed source errors pass through, and untyped errors keep their cause.
 func TestTokenExchangeClient_ActorFailureSendsNoRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

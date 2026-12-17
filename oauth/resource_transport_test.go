@@ -44,7 +44,7 @@ func resourceServer(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Valu
 	return srv, &hits, &auth
 }
 
-func TestResourceTransport_Row35_SetsBearer(t *testing.T) {
+func TestResourceTransport_SetsBearer(t *testing.T) {
 	srv, _, auth := resourceServer(t)
 	src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok-35"}}
 	client, err := NewResourceClient(src, srv.URL, "read")
@@ -69,7 +69,7 @@ func TestResourceTransport_Row35_SetsBearer(t *testing.T) {
 	}
 }
 
-func TestResourceTransport_Row36_SourceErrorPropagates(t *testing.T) {
+func TestResourceTransport_SourceErrorPropagates(t *testing.T) {
 	srv, hits, _ := resourceServer(t)
 	src := &stubResourceTokenSource{err: &AgentError{Code: AgentCodePermissionDenied, Message: "declined"}}
 	client, err := NewResourceClient(src, srv.URL)
@@ -92,7 +92,7 @@ func TestResourceTransport_Row36_SourceErrorPropagates(t *testing.T) {
 	}
 }
 
-func TestResourceTransport_Row37_MissingSourceOrResource(t *testing.T) {
+func TestResourceTransport_MissingSourceOrResource(t *testing.T) {
 	src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok"}}
 	tests := []struct {
 		name     string
@@ -125,7 +125,7 @@ func TestResourceTransport_Row37_MissingSourceOrResource(t *testing.T) {
 	}
 }
 
-func TestResourceTransport_Row38_CallerRequestUnchanged(t *testing.T) {
+func TestResourceTransport_CallerRequestUnchanged(t *testing.T) {
 	srv, _, auth := resourceServer(t)
 	transport, err := NewResourceTransport(&stubResourceTokenSource{tok: &TokenResponse{AccessToken: "fresh"}}, srv.URL)
 	if err != nil {
@@ -252,7 +252,7 @@ func sendThrough(t *testing.T, transport *ResourceTransport, target string, head
 	return base.req
 }
 
-func TestResourceTransport_Row45_OriginMatchIgnoresCaseAndDefaultPort(t *testing.T) {
+func TestResourceTransport_OriginMatchIgnoresCaseAndDefaultPort(t *testing.T) {
 	src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok-45"}}
 	transport, err := NewResourceTransport(src, "https://API.example")
 	if err != nil {
@@ -265,7 +265,7 @@ func TestResourceTransport_Row45_OriginMatchIgnoresCaseAndDefaultPort(t *testing
 	}
 }
 
-func TestResourceTransport_Row46_OtherOriginIsSentUnchanged(t *testing.T) {
+func TestResourceTransport_OtherOriginIsSentUnchanged(t *testing.T) {
 	src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok-46"}}
 	transport, err := NewResourceTransport(src, "https://api.example")
 	if err != nil {
@@ -293,11 +293,11 @@ func TestResourceTransport_Row46_OtherOriginIsSentUnchanged(t *testing.T) {
 	}
 }
 
-func TestResourceTransport_Row47_HTTPResourceNotLoopback(t *testing.T) {
+func TestResourceTransport_HTTPResourceNotLoopback(t *testing.T) {
 	assertUnusableResource(t, "http://api.example")
 }
 
-func TestResourceTransport_Row48_LoopbackHTTPResource(t *testing.T) {
+func TestResourceTransport_LoopbackHTTPResource(t *testing.T) {
 	for _, resource := range []string{"http://localhost:8080", "http://127.0.0.1", "http://[::1]:3000"} {
 		src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok-48"}}
 		transport, err := NewResourceTransport(src, resource)
@@ -310,7 +310,7 @@ func TestResourceTransport_Row48_LoopbackHTTPResource(t *testing.T) {
 	}
 }
 
-func TestResourceTransport_Row49_ResourceWithoutOrigin(t *testing.T) {
+func TestResourceTransport_ResourceWithoutOrigin(t *testing.T) {
 	for _, resource := range []string{"urn:example:api", "api.example"} {
 		t.Run(resource, func(t *testing.T) { assertUnusableResource(t, resource) })
 	}
@@ -339,7 +339,7 @@ func assertUnusableResource(t *testing.T, resource string) {
 	}
 }
 
-func TestResourceTransport_Row50_EveryAuthorizationHeaderIsReplaced(t *testing.T) {
+func TestResourceTransport_EveryAuthorizationHeaderIsReplaced(t *testing.T) {
 	src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok-50"}}
 	transport, err := NewResourceTransport(src, "https://api.example")
 	if err != nil {
@@ -361,7 +361,7 @@ func TestResourceTransport_Row50_EveryAuthorizationHeaderIsReplaced(t *testing.T
 	}
 }
 
-func TestResourceTransport_Row51_CrossOriginRedirectIsRefused(t *testing.T) {
+func TestResourceTransport_CrossOriginRedirectIsRefused(t *testing.T) {
 	other, otherHits, _ := resourceServer(t)
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+"/landing", http.StatusFound)
@@ -398,7 +398,7 @@ func (b *redirectingBase) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Request: req}, nil
 }
 
-func TestResourceTransport_Row52_SameOriginRedirectCarriesToken(t *testing.T) {
+func TestResourceTransport_SameOriginRedirectCarriesToken(t *testing.T) {
 	for _, location := range []string{"/landing", "https://api.example:443/landing", "https://API.EXAMPLE/landing"} {
 		t.Run(location, func(t *testing.T) {
 			src := &stubResourceTokenSource{tok: &TokenResponse{AccessToken: "tok-52"}}

@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 )
 
-// Spec row 6a: token-exchange and client-credentials denial preserves the reason.
-// Spec row 6b: token-exchange and client-credentials denial without a reason leaves it empty.
+// Token-exchange and client-credentials denial preserves the reason.
+// Token-exchange and client-credentials denial without a reason leaves it empty.
 func TestGrantDenialReason(t *testing.T) {
 	grants := []struct {
 		name string
@@ -35,11 +35,11 @@ func TestGrantDenialReason(t *testing.T) {
 	}
 	for _, grant := range grants {
 		t.Run(grant.name, func(t *testing.T) {
-			for _, tc := range []struct{ row, reason string }{
-				{"6a", "custom_denial"},
-				{"6b", ""},
+			for _, tc := range []struct{ name, reason string }{
+				{"with denial reason", "custom_denial"},
+				{"without denial reason", ""},
 			} {
-				t.Run(tc.row, func(t *testing.T) {
+				t.Run(tc.name, func(t *testing.T) {
 					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						if r.URL.Path == "/.well-known/oauth-authorization-server" {
 							json.NewEncoder(w).Encode(map[string]string{

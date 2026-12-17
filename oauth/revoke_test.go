@@ -15,11 +15,11 @@ import (
 	"testing"
 )
 
-// Spec row 1: the public client posts to the discovered endpoint with the default hint.
-// Spec row 2: the confidential client uses Basic without a client_id in the form.
-// Spec row 4: an explicit hint is sent unchanged.
-// Spec row 5: HTTP 200 succeeds for known and unknown tokens with no response body.
-// Spec row 10: supplied metadata skips discovery.
+// The public client posts to the discovered endpoint with the default hint.
+// The confidential client uses Basic without a client_id in the form.
+// An explicit hint is sent unchanged.
+// HTTP 200 succeeds for known and unknown tokens with no response body.
+// Supplied metadata skips discovery.
 func TestRevokeToken_Form(t *testing.T) {
 	for _, tc := range []struct {
 		name, token, secret, hint string
@@ -96,7 +96,7 @@ func TestRevokeToken_Form(t *testing.T) {
 	}
 }
 
-// Spec row 3: credential authentication supplies the headers and fields, and a
+// Credential authentication supplies the headers and fields, and a
 // private-key assertion uses only the metadata issuer as its audience, even
 // when the explicit issuer differs by a trailing slash.
 func TestRevokeToken_Credential(t *testing.T) {
@@ -173,7 +173,7 @@ func TestRevokeToken_ExplicitIssuerSelectsCredential(t *testing.T) {
 	}
 }
 
-// Spec row 6: a missing endpoint is a configuration error and never triggers a fallback.
+// A missing endpoint is a configuration error and never triggers a fallback.
 func TestRevokeToken_MissingEndpoint(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/.well-known/oauth-authorization-server" {
@@ -193,7 +193,7 @@ func TestRevokeToken_MissingEndpoint(t *testing.T) {
 	}
 }
 
-// Spec row 5a: HTTP 204 is a typed HTTP error.
+// HTTP 204 is a typed HTTP error.
 func TestRevokeToken_RejectsNoContent(t *testing.T) {
 	calls, err := revokeWithResponse(t, "test-token", func() (*http.Response, error) {
 		return revocationTestResponse(http.StatusNoContent, ""), nil
@@ -204,7 +204,7 @@ func TestRevokeToken_RejectsNoContent(t *testing.T) {
 	}
 }
 
-// Spec row 6a: a non-loopback HTTP issuer is rejected before discovery.
+// A non-loopback HTTP issuer is rejected before discovery.
 func TestRevokeToken_RejectsPlaintextIssuer(t *testing.T) {
 	const issuer = "http://zone.example"
 	client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
@@ -219,7 +219,7 @@ func TestRevokeToken_RejectsPlaintextIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 6b: a non-loopback HTTP endpoint is rejected before revocation.
+// A non-loopback HTTP endpoint is rejected before revocation.
 func TestRevokeToken_RejectsPlaintextEndpoint(t *testing.T) {
 	md := &AuthorizationServerMetadata{
 		Issuer: "https://zone.example", RevocationEndpoint: "http://zone.example/revoke",
@@ -264,8 +264,8 @@ func TestRevokeToken_DoesNotFollowRedirect(t *testing.T) {
 	}
 }
 
-// Spec row 9: conflicting or unsupported client authentication fails before any request.
-// Spec row 11: a missing token fails before any request.
+// Conflicting or unsupported client authentication fails before any request.
+// A missing token fails before any request.
 func TestRevokeToken_InvalidInput(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -291,11 +291,11 @@ func TestRevokeToken_InvalidInput(t *testing.T) {
 	}
 }
 
-// Spec row 7: OAuth errors preserve the status, code and description.
-// Spec row 12: invalid_grant and unsupported_token_type are retryable per base.
-// Spec row 13: an exchanged access token produces unsupported_token_type.
-// Spec row 14: an access token without sid produces unsupported_token_type.
-// Spec row 15: a recognized token from another issuer produces unsupported_token_type.
+// OAuth errors preserve the status, code and description.
+// Invalid_grant and unsupported_token_type are retryable per base.
+// An exchanged access token produces unsupported_token_type.
+// An access token without sid produces unsupported_token_type.
+// A recognized token from another issuer produces unsupported_token_type.
 func TestRevokeToken_OAuthErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string
@@ -330,7 +330,7 @@ func TestRevokeToken_OAuthErrors(t *testing.T) {
 	}
 }
 
-// Spec row 8: transport and 5xx errors are retryable and do not trigger a retry.
+// Transport and 5xx errors are retryable and do not trigger a retry.
 func TestRevokeToken_TransportAndHTTPFailures(t *testing.T) {
 	t.Run("transport", func(t *testing.T) {
 		cause := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection failed")}
@@ -360,7 +360,7 @@ func TestRevokeToken_TransportAndHTTPFailures(t *testing.T) {
 	}
 }
 
-// Spec row 8: a discovery transport failure is retryable and stops the operation.
+// A discovery transport failure is retryable and stops the operation.
 func TestRevokeToken_DiscoveryTransportFailure(t *testing.T) {
 	const issuer = "https://zone.example"
 	cause := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("discovery connection failed")}

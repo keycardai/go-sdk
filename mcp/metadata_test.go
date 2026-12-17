@@ -246,7 +246,7 @@ func TestAuthMetadataHandler_CustomHTTPClient(t *testing.T) {
 	}
 }
 
-// Spec row 12 (base): the metadata proxy does not contact a non-loopback HTTP issuer.
+// The metadata proxy does not contact a non-loopback HTTP issuer.
 func TestAuthMetadataHandler_RejectsNonLoopbackIssuer(t *testing.T) {
 	client := &http.Client{Transport: introspectionTransport(func(r *http.Request) (*http.Response, error) {
 		t.Fatalf("unexpected upstream request: %s", r.URL)
@@ -260,7 +260,7 @@ func TestAuthMetadataHandler_RejectsNonLoopbackIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 12c (base): the metadata proxy does not follow redirects from the authorization server.
+// The metadata proxy does not follow redirects from the authorization server.
 func TestAuthMetadataHandler_DoesNotFollowRedirects(t *testing.T) {
 	const redirectTarget = "https://other.example/redirected"
 	var requests, redirectHits int

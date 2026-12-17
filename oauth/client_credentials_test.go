@@ -38,7 +38,7 @@ func newClientCredentialsTestServer(t *testing.T, check func(*http.Request)) *ht
 	return server
 }
 
-// Spec row 4b: apply configured workload authentication with an optional client ID.
+// Apply configured workload authentication with an optional client ID.
 func TestClientCredentialsClient_WorkloadIdentity(t *testing.T) {
 	for _, id := range []string{"workload-client", ""} {
 		t.Run("client-id="+id, func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestClientCredentialsClient_WorkloadIdentity(t *testing.T) {
 	}
 }
 
-// Spec row 4c: reject mixed credential and Basic configuration without HTTP.
+// Reject mixed credential and Basic configuration without HTTP.
 func TestClientCredentialsClient_RejectsMixedAuth(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected request: %s", r.URL.Path)
@@ -124,7 +124,7 @@ func TestClientCredentialsClient_RejectsRequestClientIDWithCredential(t *testing
 	}
 }
 
-// Spec row 4d: a request assertion bypasses configured credentials and Basic auth.
+// A request assertion bypasses configured credentials and Basic auth.
 func TestClientCredentialsClient_RequestAssertionPrecedence(t *testing.T) {
 	cred, err := NewWorkloadIdentity(IdentityTokenFunc(func(context.Context) (string, error) {
 		t.Error("configured credential must not be called")

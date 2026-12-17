@@ -233,7 +233,7 @@ func TestRequestDeviceAuthorization_Request(t *testing.T) {
 	}
 }
 
-// Spec row 30: metadata without a usable device_authorization_endpoint or
+// Metadata without a usable device_authorization_endpoint or
 // token_endpoint is a configuration error. The client does not send a device
 // authorization request or call the credential.
 func TestRequestDeviceAuthorization_BadMetadata(t *testing.T) {
@@ -539,7 +539,7 @@ func TestPollToken_Response(t *testing.T) {
 			wantPolls: 1,
 		},
 		// TokenResponse has no resource field, so the client never ties a token to a
-		// resource (spec row 24). This case checks that the field does not break
+		// resource. This case checks that the field does not break
 		// parsing.
 		"resource field in the response": {
 			step: tokenStep{status: http.StatusOK, body: map[string]any{
@@ -567,7 +567,7 @@ func TestPollToken_Response(t *testing.T) {
 			wantHTTP:  http.StatusServiceUnavailable,
 			wantPolls: 1,
 		},
-		"row 29: 503 with a permanent code": {
+		"503 with a permanent code": {
 			step:        tokenStep{status: http.StatusServiceUnavailable, body: map[string]string{"error": "access_denied", "error_description": "denied"}},
 			wantCode:    "access_denied",
 			wantMessage: "denied",
@@ -578,13 +578,13 @@ func TestPollToken_Response(t *testing.T) {
 			wantCode:  "invalid_response",
 			wantPolls: 1,
 		},
-		"row 31: 2xx with a body that does not decompress": {
+		"2xx with a body that does not decompress": {
 			step:      tokenStep{status: http.StatusOK, body: corruptGzip{}},
 			wantCode:  "invalid_response",
 			wantCause: gzip.ErrHeader,
 			wantPolls: 1,
 		},
-		"row 32: 503 with a body that does not decompress": {
+		"503 with a body that does not decompress": {
 			step:      tokenStep{status: http.StatusServiceUnavailable, body: corruptGzip{}},
 			wantHTTP:  http.StatusServiceUnavailable,
 			wantPolls: 1,
@@ -654,7 +654,7 @@ func TestPollToken_Response(t *testing.T) {
 	}
 }
 
-// Spec row 22: each request in one flow gets its own WebIdentity assertion, with the
+// Each request in one flow gets its own WebIdentity assertion, with the
 // URL of the endpoint it goes to as aud.
 func TestDeviceFlow_WebIdentityAssertionPerRequest(t *testing.T) {
 	zone := newFakeZone(t)
@@ -880,71 +880,71 @@ func TestWaitForToken(t *testing.T) {
 		// wantPollInterval, when set, is the Interval of the expected *DevicePollError.
 		wantPollInterval time.Duration
 	}{
-		"row 8: pending twice, then a token": {
+		"pending twice, then a token": {
 			steps:     []tokenStep{stepOAuthError("authorization_pending"), stepOAuthError("authorization_pending"), stepToken},
 			wantWaits: []time.Duration{5 * s, 5 * s, 5 * s},
 			wantPolls: 3,
 		},
-		"row 9: slow_down adds 5 seconds to this and every later wait": {
+		"slow_down adds 5 seconds to this and every later wait": {
 			steps:     []tokenStep{stepOAuthError("slow_down"), stepOAuthError("authorization_pending"), stepToken},
 			wantWaits: []time.Duration{5 * s, 10 * s, 10 * s},
 			wantPolls: 3,
 		},
-		"row 10: access_denied stops": {
+		"access_denied stops": {
 			steps:     []tokenStep{stepOAuthError("access_denied")},
 			wantWaits: []time.Duration{5 * s},
 			wantPolls: 1,
 			wantCode:  "access_denied",
 		},
-		"row 11: clock passes expires_at while pending": {
+		"clock passes expires_at while pending": {
 			steps:     []tokenStep{stepOAuthError("authorization_pending")},
 			expiresIn: 12,
 			wantWaits: []time.Duration{5 * s, 5 * s},
 			wantPolls: 2,
 			wantCode:  "expired_token",
 		},
-		"row 12: expired_token from the server stops": {
+		"expired_token from the server stops": {
 			steps:     []tokenStep{stepOAuthError("expired_token")},
 			wantWaits: []time.Duration{5 * s},
 			wantPolls: 1,
 			wantCode:  "expired_token",
 		},
-		"row 12: invalid_grant from the server stops": {
+		"invalid_grant from the server stops": {
 			steps:     []tokenStep{stepOAuthError("invalid_grant")},
 			wantWaits: []time.Duration{5 * s},
 			wantPolls: 1,
 			wantCode:  "invalid_grant",
 		},
-		"row 16: slow_down, then a network error doubles the raised interval": {
+		"slow_down, then a network error doubles the raised interval": {
 			steps:            []tokenStep{stepOAuthError("slow_down"), stepNetwork},
 			wantWaits:        []time.Duration{5 * s, 10 * s},
 			wantPolls:        2,
 			wantNetwork:      true,
 			wantPollInterval: 20 * s,
 		},
-		"row 17: 429 stops and reports the interval": {
+		"429 stops and reports the interval": {
 			steps:            []tokenStep{stepStatus(http.StatusTooManyRequests)},
 			wantWaits:        []time.Duration{5 * s},
 			wantPolls:        1,
 			wantHTTP:         http.StatusTooManyRequests,
 			wantPollInterval: 5 * s,
 		},
-		"row 19: start interval below the authorization's interval": {
+		"start interval below the authorization's interval": {
 			steps:      []tokenStep{stepToken},
 			start:      3 * s,
 			wantConfig: "start interval 3s is shorter than the device authorization interval 5s",
 		},
-		"row 21: interval longer than the time left stops without waiting": {
+		"interval longer than the time left stops without waiting": {
 			steps:    []tokenStep{stepToken},
 			interval: 700,
 			wantCode: "expired_token",
 		},
-		"row 21: interval too large for a Duration stops without waiting": {
+		"interval too large for a Duration stops without waiting": {
 			steps:    []tokenStep{stepToken},
 			interval: math.MaxInt,
 			wantCode: "expired_token",
 		},
-		"row 24: token response with a resource field": {
+		"token response with a resource field": {
 			steps: []tokenStep{{status: http.StatusOK, body: map[string]any{
 				"access_token": "access-1", "token_type": "Bearer", "expires_in": 3600,
 				"refresh_token": "refresh-1", "id_token": "header.claims.signature", "scope": "openid",
@@ -953,14 +953,14 @@ func TestWaitForToken(t *testing.T) {
 			wantWaits: []time.Duration{5 * s},
 			wantPolls: 1,
 		},
-		"row 26: 503 with an OAuth error body stops and reports the interval": {
+		"503 with an OAuth error body stops and reports the interval": {
 			steps:            []tokenStep{{status: http.StatusServiceUnavailable, body: map[string]string{"error": "temporarily_unavailable"}}},
 			wantWaits:        []time.Duration{5 * s},
 			wantPolls:        1,
 			wantCode:         "temporarily_unavailable",
 			wantPollInterval: 5 * s,
 		},
-		"row 29: 503 with a permanent code stops and reports the interval": {
+		"503 with a permanent code stops and reports the interval": {
 			steps:            []tokenStep{{status: http.StatusServiceUnavailable, body: map[string]string{"error": "access_denied"}}},
 			wantWaits:        []time.Duration{5 * s},
 			wantPolls:        1,
@@ -973,13 +973,13 @@ func TestWaitForToken(t *testing.T) {
 			wantPolls: 1,
 			wantHTTP:  http.StatusBadRequest,
 		},
-		"row 31: 2xx with a body that does not decompress stops without an interval": {
+		"2xx with a body that does not decompress stops without an interval": {
 			steps:     []tokenStep{{status: http.StatusOK, body: corruptGzip{}}},
 			wantWaits: []time.Duration{5 * s},
 			wantPolls: 1,
 			wantCode:  "invalid_response",
 		},
-		"row 32: 503 with a body that does not decompress reports the interval, not doubled": {
+		"503 with a body that does not decompress reports the interval, not doubled": {
 			steps:            []tokenStep{{status: http.StatusServiceUnavailable, body: corruptGzip{}}},
 			wantWaits:        []time.Duration{5 * s},
 			wantPolls:        1,
@@ -1062,7 +1062,7 @@ func TestWaitForToken(t *testing.T) {
 	}
 }
 
-// Spec row 13: each failure stops the loop after one poll. A second WaitForToken call
+// Each failure stops the loop after one poll. A second WaitForToken call
 // with the same DeviceAuthorization polls again.
 func TestWaitForToken_TransportAndServerFailuresStop(t *testing.T) {
 	zone := newFakeZone(t)
@@ -1086,7 +1086,7 @@ func TestWaitForToken_TransportAndServerFailuresStop(t *testing.T) {
 	}
 }
 
-// Spec row 18: resuming with the Interval from a DevicePollError keeps the slow_down
+// Resuming with the Interval from a DevicePollError keeps the slow_down
 // increase and the doubling after a network error.
 func TestWaitForToken_ResumeAfterSlowDown(t *testing.T) {
 	zone := newFakeZone(t)
@@ -1111,7 +1111,7 @@ func TestWaitForToken_ResumeAfterSlowDown(t *testing.T) {
 	}
 }
 
-// Spec rows 14, 20 and 33. The client authenticates with a credential, which the loop
+// The client authenticates with a credential, which the loop
 // calls once per poll. Its calls show whether a poll started, also when the request is
 // not sent.
 func TestWaitForToken_Cancellation(t *testing.T) {
@@ -1129,7 +1129,7 @@ func TestWaitForToken_Cancellation(t *testing.T) {
 			},
 			wantPolls: 0,
 		},
-		"row 33: as the wait ends": {
+		"as the wait ends": {
 			setup: func(_ *fakeZone, clock *fakeDeviceClock, cancel context.CancelFunc) {
 				clock.onAfter = func(time.Duration) <-chan time.Time {
 					cancel()
@@ -1150,7 +1150,7 @@ func TestWaitForToken_Cancellation(t *testing.T) {
 			wantPolls: 1,
 		},
 	}
-	// In "row 33: as the wait ends", the wait's select has two ready cases and picks
+	// In "as the wait ends", the wait's select has two ready cases and picks
 	// one at random. Each case runs this many times, so that both picks happen.
 	const rounds = 32
 	for name, tc := range cases {
@@ -1189,7 +1189,7 @@ func TestWaitForToken_Cancellation(t *testing.T) {
 	}
 }
 
-// Spec row 15: a DeviceAuthorization round-trips through JSON, so another process can
+// A DeviceAuthorization round-trips through JSON, so another process can
 // poll with it.
 func TestWaitForToken_PersistedDeviceAuthorization(t *testing.T) {
 	zone := newFakeZone(t)
@@ -1322,7 +1322,7 @@ func TestWaitForToken_ClockPassesExpiryDuringWait(t *testing.T) {
 	}
 }
 
-// Spec row 27: a credential whose client authentication fails on a poll stops the
+// A credential whose client authentication fails on a poll stops the
 // loop. The credential's error comes back as is, without an interval.
 func TestWaitForToken_ClientAuthenticationFails(t *testing.T) {
 	zone := newFakeZone(t)
@@ -1350,7 +1350,7 @@ func TestWaitForToken_ClientAuthenticationFails(t *testing.T) {
 	}
 }
 
-// Spec row 28: the request timeout bounds each poll, also under a later caller
+// The request timeout bounds each poll, also under a later caller
 // deadline. A poll that times out, including while the body is read, is a network
 // error, so its interval is doubled. The wait between polls does not count against
 // the timeout.

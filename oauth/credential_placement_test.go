@@ -16,9 +16,6 @@ import (
 	"github.com/keycardai/go-sdk/internal/printed/printedtest"
 )
 
-// Spec rows are the Unit Tests rows of
-// specs/oauth-client/credential-placement.md in keycard-sdk-spec.
-
 func apiKeyToken(key, method string) *TokenResponse {
 	return &TokenResponse{AccessToken: key, TokenType: TokenTypeKeycardAPIKey, Method: []byte(method)}
 }
@@ -44,61 +41,43 @@ func TestNewTokenPresentation(t *testing.T) {
 		opts  []PresentationOption
 		want  TokenPresentation
 	}{
-		// Spec row 1.
 		{name: "Bearer", token: &TokenResponse{AccessToken: "t", TokenType: "Bearer"},
 			want: headers("Authorization", "Bearer t")},
-		// Spec row 2.
 		{name: "no token_type is Bearer", token: &TokenResponse{AccessToken: "t"},
 			want: headers("Authorization", "Bearer t")},
-		// Spec row 3.
 		{name: "empty token_type is Bearer", token: &TokenResponse{AccessToken: "t", TokenType: ""},
 			want: headers("Authorization", "Bearer t")},
-		// Spec row 4.
 		{name: "Bearer ignores method", token: &TokenResponse{AccessToken: "t", TokenType: "bearer", Method: []byte(`{"in":"header","name":"X-API-Key"}`)},
 			want: headers("Authorization", "Bearer t")},
-		// Spec row 5.
 		{name: "Basic", token: &TokenResponse{AccessToken: "pw", TokenType: "Basic", UserID: "svc"},
 			want: headers("Authorization", "Basic c3ZjOnB3")},
-		// Spec row 6.
 		{name: "API key in a header", token: apiKeyToken("k", `{"in":"header","name":"X-API-Key"}`),
 			want: headers("X-Api-Key", "k")},
-		// Spec row 7.
 		{name: "API key in the Authorization header", token: apiKeyToken("k", `{"in":"header","name":"authorization"}`),
 			want: headers("Authorization", "k")},
-		// Spec row 8.
 		{name: "API key in the query", token: apiKeyToken("k", `{"in":"query","name":"api_key"}`),
 			want: TokenPresentation{Headers: map[string]string{}, Query: map[string]string{"api_key": "k"}, Cookies: map[string]string{}}},
-		// Spec row 9.
 		{name: "API key in a cookie", token: apiKeyToken("k", `{"in":"cookie","name":"X-API-KEY"}`),
 			want: TokenPresentation{Headers: map[string]string{}, Query: map[string]string{}, Cookies: map[string]string{"X-API-KEY": "k"}}},
-		// Spec row 10.
 		{name: "API key with an auth scheme", token: apiKeyToken("k", `{"in":"scheme","name":"Sentry-Bearer"}`),
 			want: headers("Authorization", "Sentry-Bearer k")},
-		// Spec row 11.
 		{name: "API key with an auth scheme parameter", token: apiKeyToken("u+abc123", `{"in":"scheme","name":"Token","scheme_parameter":"token"}`),
 			want: headers("Authorization", "Token token=u+abc123")},
-		// Spec row 12.
 		{name: "token type matches without case", token: &TokenResponse{AccessToken: "k", TokenType: "keycard-api-key", Method: []byte(`{"in":"header","name":"X-API-Key"}`)},
 			want: headers("X-Api-Key", "k")},
-		// Spec row 13.
 		{name: "password in two headers", token: passwordToken("plaid-client-id", "plaid-secret",
 			`{"username":{"in":"header","name":"PLAID-CLIENT-ID"},"password":{"in":"header","name":"PLAID-SECRET"}}`),
 			want: headers("Plaid-Client-Id", "plaid-client-id", "Plaid-Secret", "plaid-secret")},
-		// Spec row 14.
 		{name: "password username in the query and password in Authorization", token: passwordToken("u", "p",
 			`{"username":{"in":"query","name":"client_id"},"password":{"in":"header","name":"Authorization"}}`),
 			want: TokenPresentation{Headers: map[string]string{"Authorization": "p"}, Query: map[string]string{"client_id": "u"}, Cookies: map[string]string{}}},
-		// Spec row 14a.
 		{name: "password in two query parameters", token: passwordToken("u", "p",
 			`{"username":{"in":"query","name":"client_id"},"password":{"in":"query","name":"secret"}}`),
 			want: TokenPresentation{Headers: map[string]string{}, Query: map[string]string{"client_id": "u", "secret": "p"}, Cookies: map[string]string{}}},
-		// Spec row 15.
 		{name: "Mcp-Session-Id header", token: apiKeyToken("k", `{"in":"header","name":"Mcp-Session-Id"}`),
 			want: headers("Mcp-Session-Id", "k")},
-		// Spec row 16.
 		{name: "allow-header permits Host", token: apiKeyToken("k", `{"in":"header","name":"Host"}`), opts: []PresentationOption{WithPlacementAllowHeader(allowAll)},
 			want: headers("Host", "k")},
-		// Spec row 17.
 		{name: "cookie key with every cookie-octet", token: apiKeyToken(cookieKey, `{"in":"cookie","name":"k"}`),
 			want: TokenPresentation{Headers: map[string]string{}, Query: map[string]string{}, Cookies: map[string]string{"k": cookieKey}}},
 		// Entry names compare by ASCII case only. "ſ" (U+017F) is not "s".
@@ -134,7 +113,6 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 		cases []refusal
 		want  CredentialPlacementReason
 	}{
-		// Spec row 18.
 		{name: "unknown token type", want: PlacementUnsupportedTokenType, cases: []refusal{
 			{token: &TokenResponse{AccessToken: secret, TokenType: "MAC"}},
 			{token: &TokenResponse{AccessToken: secret, TokenType: " Bearer "}},
@@ -145,33 +123,22 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 			{token: &TokenResponse{AccessToken: secret, TokenType: "Ba\u017fic", UserID: "svc"}},
 			{token: &TokenResponse{AccessToken: secret, TokenType: "\u212aeycard-API-Key", Method: []byte(`{"in":"header","name":"X-API-Key"}`)}},
 		}},
-		// Spec row 19.
 		{name: "token type N_A", want: PlacementUnsupportedTokenType, cases: []refusal{{token: &TokenResponse{AccessToken: secret, TokenType: "N_A"}}}},
-		// Spec row 20.
 		{name: "API key without method", want: PlacementInvalidMethod, cases: []refusal{
 			{token: &TokenResponse{AccessToken: secret, TokenType: TokenTypeKeycardAPIKey}},
 			{token: apiKeyToken(secret, `null`)},
 		}},
-		// Spec row 21.
 		{name: "method is not an object", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `"header"`)}, {token: apiKeyToken(secret, `[]`)}}},
-		// Spec row 22.
 		{name: "unknown in", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"body","name":"k"}`)}}},
-		// Spec row 23.
 		{name: "in compares with case", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"Header","name":"X-API-Key"}`)}}},
-		// Spec row 24.
 		{name: "method with an extra member", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X-API-Key","location":"x"}`)}}},
-		// Spec row 25.
 		{name: "method without in", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"name":"X-API-Key"}`)}}},
-		// Spec row 26.
 		{name: "method without a string name", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header"}`)}, {token: apiKeyToken(secret, `{"in":"header","name":7}`)}}},
-		// Spec row 27.
 		{name: "scheme_parameter outside scheme", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X-API-Key","scheme_parameter":"token"}`)}}},
-		// Spec row 28.
 		{name: "invalid header name", want: PlacementInvalidMethod, cases: []refusal{
 			{token: apiKeyToken(secret, `{"in":"header","name":""}`)},
 			{token: apiKeyToken(secret, `{"in":"header","name":"X API"}`)},
 		}},
-		// Spec row 29.
 		{name: "header the default allow-header refuses", want: PlacementInvalidMethod, cases: []refusal{
 			{token: apiKeyToken(secret, `{"in":"header","name":"Host"}`)},
 			{token: apiKeyToken(secret, `{"in":"header","name":"transfer-encoding"}`)},
@@ -182,56 +149,40 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 			{token: apiKeyToken(secret, `{"in":"header","name":"content-encoding"}`)},
 			{token: apiKeyToken(secret, `{"in":"header","name":"Expect"}`)},
 		}},
-		// Spec row 30.
 		{name: "header a custom allow-header refuses", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X-Internal-User"}`), opts: []PresentationOption{refuseInternal}}}},
-		// Spec row 31.
 		{name: "invalid header name with allow-all", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"header","name":"X API"}`), opts: []PresentationOption{WithPlacementAllowHeader(allowAll)}}}},
-		// Spec row 32.
 		{name: "password username in a refused header", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret,
 			`{"username":{"in":"header","name":"Host"},"password":{"in":"header","name":"X-Secret"}}`)}}},
-		// Spec row 33.
 		{name: "empty query name", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"query","name":""}`)}}},
-		// Spec row 34.
 		{name: "invalid cookie name", want: PlacementInvalidMethod, cases: []refusal{{token: apiKeyToken(secret, `{"in":"cookie","name":"a=b"}`)}}},
-		// Spec row 35.
 		{name: "invalid scheme name or parameter", want: PlacementInvalidMethod, cases: []refusal{
 			{token: apiKeyToken(secret, `{"in":"scheme","name":"Token token"}`)},
 			{token: apiKeyToken(secret, `{"in":"scheme","name":"Token","scheme_parameter":"a b"}`)},
 		}},
-		// Spec row 36.
 		{name: "password method without password", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret, `{"username":{"in":"header","name":"X-User"}}`)}}},
-		// Spec row 37.
 		{name: "password method with a third member", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret,
 			`{"username":{"in":"header","name":"X-User"},"password":{"in":"header","name":"X-Secret"},"realm":{"in":"header","name":"X-Realm"}}`)}}},
-		// Spec row 38.
 		{name: "password method in the API key shape", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret, `{"in":"header","name":"X-Secret"}`)}}},
-		// Spec row 39.
 		{name: "password in a cookie or a scheme", want: PlacementInvalidMethod, cases: []refusal{
 			{token: passwordToken("u", secret, `{"username":{"in":"header","name":"X-User"},"password":{"in":"cookie","name":"secret"}}`)},
 			{token: passwordToken("u", secret, `{"username":{"in":"header","name":"X-User"},"password":{"in":"scheme","name":"Token"}}`)},
 		}},
-		// Spec row 40.
 		{name: "password entry with scheme_parameter", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret,
 			`{"username":{"in":"header","name":"X-User"},"password":{"in":"header","name":"X-Secret","scheme_parameter":"token"}}`)}}},
-		// Spec row 41.
 		{name: "password entries with the same name", want: PlacementInvalidMethod, cases: []refusal{{token: passwordToken("u", secret,
 			`{"username":{"in":"header","name":"X-Key"},"password":{"in":"header","name":"x-key"}}`)}}},
-		// Spec row 42. One case covers both because a missing username and an
+		// One case covers both because a missing username and an
 		// empty one are the same Go value.
 		{name: "password without username", want: PlacementInvalidCredential, cases: []refusal{{token: passwordToken("", secret, passwordMethod)}}},
-		// Spec row 43.
 		{name: "Basic without a valid user_id", want: PlacementInvalidCredential, cases: []refusal{
 			{token: &TokenResponse{AccessToken: secret, TokenType: TokenTypeBasic}},
 			{token: &TokenResponse{AccessToken: secret, TokenType: TokenTypeBasic, UserID: "a:b"}},
 		}},
-		// Spec row 44.
 		{name: "empty API key", want: PlacementInvalidCredential, cases: []refusal{{token: apiKeyToken("", `{"in":"header","name":"X-API-Key"}`)}}},
-		// Spec row 45.
 		{name: "control character in a header value", want: PlacementInvalidCredential, cases: []refusal{
 			{token: apiKeyToken(secret+"\r\n", `{"in":"header","name":"X-API-Key"}`)},
 			{token: passwordToken(secret+"\x00", secret, passwordMethod)},
 		}},
-		// Spec row 46.
 		{name: "invalid cookie value", want: PlacementInvalidCredential, cases: []refusal{
 			{token: apiKeyToken(secret+";b", `{"in":"cookie","name":"k"}`)},
 			{token: apiKeyToken(secret+" b", `{"in":"cookie","name":"k"}`)},
@@ -241,7 +192,6 @@ func TestNewTokenPresentation_Refusals(t *testing.T) {
 			{token: apiKeyToken(secret+"\tb", `{"in":"cookie","name":"k"}`)},
 			{token: apiKeyToken(secret+"éb", `{"in":"cookie","name":"k"}`)},
 		}},
-		// Spec row 47.
 		{name: "header value with leading or trailing whitespace", want: PlacementInvalidCredential, cases: []refusal{
 			{token: apiKeyToken(" "+secret, `{"in":"header","name":"X-API-Key"}`)},
 			{token: apiKeyToken(secret+" ", `{"in":"header","name":"X-API-Key"}`)},
@@ -347,7 +297,6 @@ func TestDefaultAllowHeader(t *testing.T) {
 	}
 }
 
-// Spec row 48.
 func TestDefaultAllowRedirect(t *testing.T) {
 	for _, tc := range []struct {
 		from, to string
@@ -367,7 +316,6 @@ func TestDefaultAllowRedirect(t *testing.T) {
 	}
 }
 
-// Spec row 49.
 func TestTokenPresentation_PrintedForm(t *testing.T) {
 	token := passwordToken("the-username", "the-password",
 		`{"username": {"in":"header","name":"PLAID-CLIENT-ID"}, "password":{"in":"query","name":"secret"}}`)
@@ -406,8 +354,7 @@ func TestCredentialPlacementError_Retryable(t *testing.T) {
 	}
 }
 
-// Token Exchange rows 28 to 31c (specs/oauth-client/token-exchange.md) and
-// Client Credentials rows 5a to 5c. Each case runs through both grants against
+// Each case runs through both grants against
 // a token endpoint that answers with body.
 func TestTokenResponse_PlacementMembers(t *testing.T) {
 	method := `{"username": {"in": "header", "name": "PLAID-CLIENT-ID"}, "password": {"in": "header", "name": "PLAID-SECRET"}}`
@@ -419,25 +366,21 @@ func TestTokenResponse_PlacementMembers(t *testing.T) {
 		wantErr           string
 		wantAuthorization string
 	}{
-		// Token Exchange row 28, Client Credentials row 5a.
 		{
 			name: "Keycard-API-Key with method",
 			body: `{"access_token":"k","token_type":"Keycard-API-Key","method":{"in": "query", "name": "api_key"}}`,
 			want: TokenResponse{AccessToken: "k", TokenType: "Keycard-API-Key", Method: []byte(`{"in": "query", "name": "api_key"}`)},
 		},
-		// Token Exchange row 29, Client Credentials row 5b.
 		{
 			name: "Keycard-Password with username and method",
 			body: `{"access_token":"p","token_type":"Keycard-Password","username":"u","method":` + method + `}`,
 			want: TokenResponse{AccessToken: "p", TokenType: "Keycard-Password", Username: "u", Method: []byte(method)},
 		},
-		// Token Exchange row 30, Client Credentials row 5c.
 		{
 			name: "Basic with user_id",
 			body: `{"access_token":"p","token_type":"Basic","user_id":"svc"}`,
 			want: TokenResponse{AccessToken: "p", TokenType: "Basic", UserID: "svc"},
 		},
-		// Token Exchange row 31.
 		{
 			name: "unknown token type MAC",
 			body: `{"access_token":"t","token_type":"MAC"}`,
@@ -460,7 +403,7 @@ func TestTokenResponse_PlacementMembers(t *testing.T) {
 			body: `{"access_token":"t","token_type":null}`,
 			want: TokenResponse{AccessToken: "t", TokenType: TokenTypeBearer},
 		},
-		// Spec row 31c: an empty token_type is kept, and placement sends it as Bearer.
+		// An empty token_type is kept, and placement sends it as Bearer.
 		{
 			name:              "empty token_type is preserved and placed as Bearer",
 			body:              `{"access_token":"t","token_type":""}`,

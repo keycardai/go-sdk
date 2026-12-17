@@ -34,7 +34,7 @@ func introspectionTestResponse(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
 }
 
-// Spec row 5 (base): a missing endpoint is negatively cached for one minute.
+// A missing endpoint is negatively cached for one minute.
 func TestIntrospectionMetadataResolver_NegativeTTL(t *testing.T) {
 	now := time.Unix(100, 0)
 	requests := 0
@@ -63,9 +63,9 @@ func TestIntrospectionMetadataResolver_NegativeTTL(t *testing.T) {
 	}
 }
 
-// Spec row 1: the confidential client posts a form to the discovered endpoint with Basic authentication.
-// Spec row 10: supplied metadata skips discovery.
-// Spec row 15: a hint is sent unchanged when set and omitted otherwise.
+// The confidential client posts a form to the discovered endpoint with Basic authentication.
+// Supplied metadata skips discovery.
+// A hint is sent unchanged when set and omitted otherwise.
 func TestIntrospectToken_Form(t *testing.T) {
 	for _, tc := range []struct {
 		name, hint string
@@ -132,7 +132,7 @@ func TestIntrospectToken_Form(t *testing.T) {
 	}
 }
 
-// Spec row 2: credential headers and fields are sent, and private-key assertions
+// Credential headers and fields are sent, and private-key assertions
 // have only the zone issuer as their audience.
 func TestIntrospectToken_ClientAuthentication(t *testing.T) {
 	web := NewWebIdentity(WithClientID("client-a"), WithStorageDir(t.TempDir()))
@@ -192,10 +192,10 @@ func TestIntrospectToken_ClientAuthentication(t *testing.T) {
 	}
 }
 
-// Spec row 3: an active access token has typed claims and a scope list.
-// Spec row 4: an inactive token is a result, not an error.
-// Spec row 13: the issuer is typed and unknown claims are preserved.
-// Spec row 14: an active refresh token has no token type.
+// An active access token has typed claims and a scope list.
+// An inactive token is a result, not an error.
+// The issuer is typed and unknown claims are preserved.
+// An active refresh token has no token type.
 func TestIntrospectToken_Result(t *testing.T) {
 	ptr := func(s string) *string { return &s }
 	iat, exp := int64(0), int64(1700000010)
@@ -275,10 +275,10 @@ func introspectTestToken(t *testing.T, response *http.Response, transportErr err
 	return result, err
 }
 
-// Spec row 5: a missing endpoint causes a configuration error without endpoint fallback.
-// Spec row 5a: a non-loopback HTTP endpoint fails before the introspection request.
-// Spec row 11: a missing client authentication capability fails before discovery.
-// Spec row 12: an empty token fails before discovery.
+// A missing endpoint causes a configuration error without endpoint fallback.
+// A non-loopback HTTP endpoint fails before the introspection request.
+// A missing client authentication capability fails before discovery.
+// An empty token fails before discovery.
 func TestIntrospectToken_ConfigurationError(t *testing.T) {
 	secret := introspectionTestSecret(t)
 	for _, tc := range []struct {
@@ -309,7 +309,7 @@ func TestIntrospectToken_ConfigurationError(t *testing.T) {
 	}
 }
 
-// Spec row 5a: a non-loopback HTTP issuer fails before discovery.
+// A non-loopback HTTP issuer fails before discovery.
 func TestIntrospectToken_RejectsHTTPDiscoveryIssuer(t *testing.T) {
 	client := &http.Client{Transport: metadataTestTransport(func(r *http.Request) (*http.Response, error) {
 		t.Fatalf("unexpected request: %s %s", r.Method, r.URL)
@@ -324,8 +324,8 @@ func TestIntrospectToken_RejectsHTTPDiscoveryIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 6: OAuth failures preserve the code, description, and HTTP status.
-// Spec row 7: retryable failures, including 5xx errors, do not trigger a retry.
+// OAuth failures preserve the code, description, and HTTP status.
+// Retryable failures, including 5xx errors, do not trigger a retry.
 func TestIntrospectToken_EndpointError(t *testing.T) {
 	for _, tc := range []struct {
 		name, code, body string
@@ -365,7 +365,7 @@ func TestIntrospectToken_EndpointError(t *testing.T) {
 	})
 }
 
-// Spec row 8: invalid bodies return a typed invalid_response.
+// Invalid bodies return a typed invalid_response.
 func TestIntrospectToken_InvalidResponse(t *testing.T) {
 	for _, body := range []string{
 		"", `{"active":`, `{}`, `{"active":null}`, `{"active":"false"}`, `{"active":0}`, `{"Active":true}`, `{"active":true}{}`,
@@ -381,7 +381,7 @@ func TestIntrospectToken_InvalidResponse(t *testing.T) {
 	}
 }
 
-// Spec row 9: each call makes a fresh introspection request, even for the same token.
+// Each call makes a fresh introspection request, even for the same token.
 func TestIntrospectToken_DoesNotCache(t *testing.T) {
 	calls := 0
 	client := &http.Client{Transport: metadataTestTransport(func(*http.Request) (*http.Response, error) {
