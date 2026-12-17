@@ -217,6 +217,7 @@ func TestExchangeAuthorizationCode_ConfidentialClient(t *testing.T) {
 	}
 }
 
+// A token endpoint error is typed, and HTTP 400 invalid_grant is permanent.
 func TestExchangeAuthorizationCode_OAuthError(t *testing.T) {
 	as := newAuthServer()
 	defer as.Close()
@@ -238,6 +239,9 @@ func TestExchangeAuthorizationCode_OAuthError(t *testing.T) {
 	}
 	if oauthErr.ErrorCode != "invalid_grant" {
 		t.Errorf("error code: got %q, want invalid_grant", oauthErr.ErrorCode)
+	}
+	if oauthErr.Status != http.StatusBadRequest || oauthErr.Retryable() {
+		t.Errorf("status = %d, retryable = %v; want 400, false", oauthErr.Status, oauthErr.Retryable())
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,39 @@ import (
 	"time"
 	"unicode/utf8"
 )
+
+// The permanent code set and the typed classification agree, and HTTP 429 or
+// 5xx stays retryable whatever the code.
+func TestPermanentErrorCodes(t *testing.T) {
+	want := map[string]struct{}{
+		"access_denied":              {},
+		"expired_token":              {},
+		"insufficient_authorization": {},
+		"invalid_client":             {},
+		"invalid_grant":              {},
+		"unsupported_token_type":     {},
+	}
+	codes := PermanentErrorCodes()
+	if !maps.Equal(codes, want) {
+		t.Fatalf("permanent codes: got %v, want %v", codes, want)
+	}
+	delete(codes, "invalid_grant")
+	for code := range want {
+		if e := (&OAuthError{Status: http.StatusBadRequest, ErrorCode: code}); e.Retryable() {
+			t.Errorf("%s: expected a permanent error", code)
+		}
+	}
+	if !maps.Equal(PermanentErrorCodes(), want) {
+		t.Fatal("changing the returned set changed the classifier")
+	}
+	for _, code := range []string{"invalid_grant", "unsupported_token_type"} {
+		for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+			if e := (&OAuthError{Status: status, ErrorCode: code}); !e.Retryable() {
+				t.Errorf("HTTP %d %s: expected a retryable error", status, code)
+			}
+		}
+	}
+}
 
 // Spec row 6a: token-exchange and client-credentials denial preserves the reason.
 // Spec row 6b: token-exchange and client-credentials denial without a reason leaves it empty.
