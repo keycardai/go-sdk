@@ -113,7 +113,7 @@ func authorizationServerOperations(t *testing.T) []authorizationServerOperation 
 	}
 }
 
-// Spec row 12 (base): each operation rejects an insecure issuer before any request.
+// Each operation rejects an insecure issuer before any request.
 func TestAuthorizationServerURL_RejectsNonLoopbackIssuer(t *testing.T) {
 	for _, op := range authorizationServerOperations(t) {
 		t.Run(op.name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestAuthorizationServerURL_RejectsNonLoopbackIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 12a (base): each operation stops before using an insecure endpoint.
+// Each operation stops before using an insecure endpoint.
 func TestAuthorizationServerURL_RejectsNonLoopbackEndpoint(t *testing.T) {
 	for _, op := range authorizationServerOperations(t) {
 		if op.endpoint == "" {
@@ -151,9 +151,9 @@ func TestAuthorizationServerURL_RejectsNonLoopbackEndpoint(t *testing.T) {
 	}
 }
 
-// Spec row 12b (base): each operation uses endpoints on loopback HTTP.
-// Spec row 6c (token-revocation): revocation reaches the endpoint on loopback HTTP.
-// Spec row 5b (token-introspection): introspection reaches the endpoint on loopback HTTP.
+// Each operation uses endpoints on loopback HTTP.
+// Revocation reaches the endpoint on loopback HTTP.
+// Introspection reaches the endpoint on loopback HTTP.
 func TestAuthorizationServerURL_AllowsLoopback(t *testing.T) {
 	for _, issuer := range []string{"http://localhost:8080", "http://127.0.0.1", "http://[::1]:3000", "http://127.2.3.4:8080"} {
 		for _, op := range authorizationServerOperations(t) {
@@ -221,19 +221,19 @@ func authorizationServerTestClient(t *testing.T, issuer, rejectedEndpoint, rejec
 	})}, &discovery, &requests
 }
 
-// Spec row 12c (base): authorization server requests do not follow redirects and return a typed HTTP error.
+// Authorization server requests do not follow redirects and return a typed HTTP error.
 func TestAuthorizationServerURL_DoesNotFollowRedirects(t *testing.T) {
 	testAuthorizationServerRedirect(t, http.StatusFound, func() io.Reader { return http.NoBody })
 }
 
-// Spec row 12c (base): an OAuth error body on a 302 does not change the HTTP error.
+// An OAuth error body on a 302 does not change the HTTP error.
 func TestAuthorizationServerURL_RedirectWithOAuthErrorBody(t *testing.T) {
 	testAuthorizationServerRedirect(t, http.StatusFound, func() io.Reader {
 		return strings.NewReader(`{"error":"invalid_request"}`)
 	})
 }
 
-// Spec row 12c (base): a 3xx without a Location or a readable body is still a typed HTTP error.
+// A 3xx without a Location or a readable body is still a typed HTTP error.
 func TestAuthorizationServerURL_ThreeXXIgnoresBody(t *testing.T) {
 	testAuthorizationServerRedirect(t, http.StatusNotModified, func() io.Reader {
 		return errReader{errors.New("unreadable response body")}
@@ -296,7 +296,7 @@ func testAuthorizationServerRedirect(t *testing.T, status int, body func() io.Re
 	}
 }
 
-// Spec row 12c (base): a redirect from the token endpoint stops device polling even with a poll error body.
+// A redirect from the token endpoint stops device polling even with a poll error body.
 func TestWaitForToken_StopsOnRedirect(t *testing.T) {
 	const issuer = "https://zone.example"
 	const redirectTarget = "https://other.example/redirected"

@@ -157,8 +157,8 @@ func TestFetchAuthorizationServerMetadata_DeviceAuthorizationEndpoint(t *testing
 	}
 }
 
-// Spec row 12: advertised revocation fields are typed and do not appear in Extra.
-// Spec row 13: omitted revocation fields are empty without an error.
+// Advertised revocation fields are typed and do not appear in Extra.
+// Omitted revocation fields are empty without an error.
 func TestFetchAuthorizationServerMetadata_Revocation(t *testing.T) {
 	for _, tc := range []struct {
 		name, path string
@@ -201,9 +201,9 @@ func TestFetchAuthorizationServerMetadata_Introspection(t *testing.T) {
 		name    string
 		methods []string
 	}{
-		// Spec row 14: advertised introspection fields are typed.
+		// Advertised introspection fields are typed.
 		{"present", []string{"client_secret_basic", "client_secret_post", "private_key_jwt"}},
-		// Spec row 15: omitted introspection fields are empty without an error.
+		// Omitted introspection fields are empty without an error.
 		{"absent", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

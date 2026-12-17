@@ -43,7 +43,6 @@ type mlDSAFixtures struct {
 
 func loadMLDSAFixtures(t *testing.T) mlDSAFixtures {
 	t.Helper()
-	// Public fixtures from keycard-sdk-spec specs/jwt-jwks/vectors/ml-dsa.json.
 	raw, err := os.ReadFile("testdata/ml-dsa.json")
 	if err != nil {
 		t.Fatal(err)
@@ -85,20 +84,19 @@ func (f verificationTestKeyring) Key(ctx context.Context, issuer, kid, alg strin
 	return f(ctx, issuer, kid, alg)
 }
 
-// Spec jwt-signing-and-verification rows 17a, 17b, 17c, and jwks-caching row 24:
 // each AKP key verifies the RFC JWS and the associated access token.
 func TestJWTVerifier_MLDSAVectors(t *testing.T) {
 	requireMLDSA(t)
 	f := loadMLDSAFixtures(t)
 	for _, tc := range []struct {
-		row, alg string
-		vector   mlDSAVector
+		alg    string
+		vector mlDSAVector
 	}{
-		{"17a", "ML-DSA-44", f.ML44},
-		{"17b", "ML-DSA-65", f.ML65},
-		{"17c", "ML-DSA-87", f.ML87},
+		{"ML-DSA-44", f.ML44},
+		{"ML-DSA-65", f.ML65},
+		{"ML-DSA-87", f.ML87},
 	} {
-		t.Run(tc.row+"/"+tc.alg, func(t *testing.T) {
+		t.Run(tc.alg, func(t *testing.T) {
 			srv, _ := mixedKeyZone(t, tc.vector.JWK)
 			k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 			kid := tc.vector.JWK["kid"].(string)
@@ -135,7 +133,7 @@ func TestJWTVerifier_MLDSAVectors(t *testing.T) {
 	}
 }
 
-// Spec jwt-signing-and-verification rows 18 and 19: a corrupted signature and
+// A corrupted signature and
 // a returned key for a different allowed algorithm both fail closed.
 func TestJWTVerifier_MLDSARejectsBadSignatureAndMismatchedKey(t *testing.T) {
 	requireMLDSA(t)
@@ -150,16 +148,16 @@ func TestJWTVerifier_MLDSARejectsBadSignatureAndMismatchedKey(t *testing.T) {
 	srv, _ := mixedKeyZone(t, f.ML44.JWK, f.ML65.JWK)
 	k := NewJWKSOAuthKeyring(WithKeyringHTTPClient(srv.Client()))
 	for _, tc := range []struct {
-		row   string
+		name  string
 		token mlDSAVector
 		key   mlDSAVector
 		zero  bool
 	}{
-		{"18", tampered, f.ML65, false},
-		{"19", f.ML65, f.ML44, false},
+		{"tampered-signature", tampered, f.ML65, false},
+		{"mismatched-key-algorithm", f.ML65, f.ML44, false},
 		{"zero-key", f.ML65, f.ML65, true},
 	} {
-		t.Run(tc.row, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			key, err := k.Key(t.Context(), srv.URL, tc.key.JWK["kid"].(string), tc.key.JWK["alg"].(string))
 			if err != nil {
 				t.Fatal(err)
@@ -173,14 +171,14 @@ func TestJWTVerifier_MLDSARejectsBadSignatureAndMismatchedKey(t *testing.T) {
 			if !errors.As(err, &invalid) {
 				t.Fatalf("want *InvalidTokenError, got %v", err)
 			}
-			if tc.row == "19" && invalid.Message != "JWT algorithm does not match the verification key" {
+			if tc.name == "mismatched-key-algorithm" && invalid.Message != "JWT algorithm does not match the verification key" {
 				t.Fatalf("want key algorithm rejection, got %v", invalid)
 			}
 		})
 	}
 }
 
-// Spec jwt-signing-and-verification row 20: the RS256 default rejects ML-DSA before key lookup.
+// The RS256 default rejects ML-DSA before key lookup.
 func TestJWTVerifier_MLDSADisallowedByDefault(t *testing.T) {
 	f := loadMLDSAFixtures(t)
 	keyring := &spyKeyring{}
@@ -205,7 +203,7 @@ func TestJWTVerifier_MLDSAUnsupportedBuild(t *testing.T) {
 	}
 }
 
-// Spec jwt-signing-and-verification row 21: an opt-in ES256 verifier accepts a P-256 key.
+// An opt-in ES256 verifier accepts a P-256 key.
 func TestJWTVerifier_ES256WithJWKS(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -231,7 +229,7 @@ func TestJWTVerifier_ES256WithJWKS(t *testing.T) {
 	}
 }
 
-// Spec jwks-caching row 23b: an RSA and an AKP key sharing a kid resolve independently
+// An RSA and an AKP key sharing a kid resolve independently
 // for a verifier with both algorithms, even after a default verifier primes the key ring.
 func TestJWKSOAuthKeyring_SharedKidAndAlgorithmAllowlists(t *testing.T) {
 	requireMLDSA(t)
@@ -305,7 +303,7 @@ func sharedAlgorithmKeyring(t *testing.T, issuer string, keys ...map[string]any)
 	return NewJWKSOAuthKeyring(WithKeyringHTTPClient(client), WithJWKSRefetchCooldown(0)), &fetches
 }
 
-// Spec jwks-caching rows 23c and 23d: a known kid with an incompatible declared
+// A known kid with an incompatible declared
 // algorithm or curve returns key-not-found, without refreshing a fresh set.
 func TestJWKSOAuthKeyring_KnownKidWithoutCompatibleKey(t *testing.T) {
 	t.Run("23c", func(t *testing.T) {
@@ -341,7 +339,7 @@ func TestJWKSOAuthKeyring_KnownKidWithoutCompatibleKey(t *testing.T) {
 	})
 }
 
-// Spec jwks-caching rows 25 and 26: invalid AKP entries are skipped and RSA still resolves.
+// Invalid AKP entries are skipped and RSA still resolves.
 func TestJWKSOAuthKeyring_SkipsInvalidAKP(t *testing.T) {
 	requireMLDSA(t)
 	f := loadMLDSAFixtures(t)

@@ -192,25 +192,25 @@ func (a *fakeAgent) bearer() string {
 
 func TestDelegationClient_Invoke_Redirects(t *testing.T) {
 	for _, tc := range []struct {
-		row                string
+		name               string
 		status             int
 		same, trusted, tls bool
 	}{
-		// Spec row 16: disallowed 307 and 302 redirects receive no request.
-		{row: "16/307", status: http.StatusTemporaryRedirect},
-		{row: "16/302", status: http.StatusFound},
-		// Spec row 17: follow a relative same-origin redirect with the token.
-		{row: "17", status: http.StatusTemporaryRedirect, same: true},
-		{row: "17/308", status: http.StatusPermanentRedirect, same: true},
-		{row: "17/301", status: http.StatusMovedPermanently, same: true},
-		{row: "17/302", status: http.StatusFound, same: true},
-		{row: "17/303", status: http.StatusSeeOther, same: true},
-		// Spec row 18: follow an allowlisted redirect with the token.
-		{row: "18", status: http.StatusTemporaryRedirect, trusted: true},
-		// Spec row 19: a scheme downgrade is a disallowed origin change.
-		{row: "19", status: http.StatusTemporaryRedirect, tls: true},
+		// Disallowed 307 and 302 redirects receive no request.
+		{name: "disallowed origin 307", status: http.StatusTemporaryRedirect},
+		{name: "disallowed origin 302", status: http.StatusFound},
+		// Follow a relative same-origin redirect with the token.
+		{name: "same origin 307", status: http.StatusTemporaryRedirect, same: true},
+		{name: "same origin 308", status: http.StatusPermanentRedirect, same: true},
+		{name: "same origin 301", status: http.StatusMovedPermanently, same: true},
+		{name: "same origin 302", status: http.StatusFound, same: true},
+		{name: "same origin 303", status: http.StatusSeeOther, same: true},
+		// Follow an allowlisted redirect with the token.
+		{name: "trusted origin", status: http.StatusTemporaryRedirect, trusted: true},
+		// A scheme downgrade is a disallowed origin change.
+		{name: "scheme downgrade", status: http.StatusTemporaryRedirect, tls: true},
 	} {
-		t.Run(tc.row, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			zone := newFakeZone(t)
 			var redirected atomic.Int32
 			redirectHandler := func(w http.ResponseWriter, r *http.Request) {
@@ -293,7 +293,7 @@ func TestDelegationClient_Invoke_Redirects(t *testing.T) {
 	}
 }
 
-// Spec test 3: a valid user token is exchanged for a target-scoped token and the agent
+// A valid user token is exchanged for a target-scoped token and the agent
 // is invoked with it.
 func TestDelegationClient_Invoke_ExchangesThenInvokes(t *testing.T) {
 	zone := newFakeZone(t)
@@ -521,12 +521,12 @@ func TestDelegationClient_Invoke_TaskResponse(t *testing.T) {
 	}
 }
 
-// Spec row 12: a same-origin endpoint is invoked.
-// Spec row 13: a different host is refused before exchange or invocation.
-// Spec row 14: an explicitly trusted origin is invoked.
-// Spec row 15: different ports and schemes are refused; explicit default ports match.
-// Spec row 15a: an untrusted 0.3 card URL is refused.
-// Spec row 15b: host and scheme are matched case-insensitively.
+// A same-origin endpoint is invoked.
+// A different host is refused before exchange or invocation.
+// An explicitly trusted origin is invoked.
+// Different ports and schemes are refused; explicit default ports match.
+// An untrusted 0.3 card URL is refused.
+// Host and scheme are matched case-insensitively.
 func TestDelegationClient_EndpointOrigin(t *testing.T) {
 	const targetURL = "https://agent.example"
 	for _, tc := range []struct {
@@ -703,7 +703,7 @@ func TestNewDelegationClient_RejectsUnknownProtocolVersion(t *testing.T) {
 	}
 }
 
-// Spec test 4: the exchange is rejected by the zone; the token-exchange OAuth error
+// The exchange is rejected by the zone; the token-exchange OAuth error
 // surfaces and the agent is not invoked.
 func TestDelegationClient_Invoke_ExchangeRejected(t *testing.T) {
 	zone := newFakeZone(t)
@@ -729,7 +729,7 @@ func TestDelegationClient_Invoke_ExchangeRejected(t *testing.T) {
 	}
 }
 
-// Spec test 5: the target returns a JSON-RPC error; an invocation error surfaces.
+// The target returns a JSON-RPC error; an invocation error surfaces.
 func TestDelegationClient_Invoke_JSONRPCError(t *testing.T) {
 	zone := newFakeZone(t)
 	agent := newFakeAgent(t)
@@ -857,7 +857,7 @@ func (rt *recordingTransport) seenPaths() []string {
 	return append([]string(nil), rt.paths...)
 }
 
-// Spec row 12 (base): a non-loopback HTTP issuer fails before any delegation request.
+// A non-loopback HTTP issuer fails before any delegation request.
 func TestNewDelegationClient_RejectsInvalidConfiguration(t *testing.T) {
 	cases := []struct {
 		name, issuer, clientID, clientSecret string

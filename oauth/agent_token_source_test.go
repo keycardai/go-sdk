@@ -19,10 +19,6 @@ import (
 	"time"
 )
 
-// Tests named TestAgentTokenSource_RowN implement row N of the Unit Tests table
-// in keycard-sdk-spec specs/delegated-access/local-agent-token-source.md. Rows
-// 19-23 cover an SDK-side cache, which this package does not keep.
-
 // stubAgent answers IssueToken with a fixed response and records each request.
 type stubAgent struct {
 	status int
@@ -70,7 +66,7 @@ func (s *stubAgent) recorded() []stubRequest {
 }
 
 // handlerTransport serves each request from an in-process handler: the
-// injected HTTP client the unit rows run through.
+// injected HTTP client used by the unit tests.
 type handlerTransport struct{ h http.Handler }
 
 func (t handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -99,7 +95,7 @@ func mustAgentTokenSource(t *testing.T, opts ...AgentTokenSourceOption) *AgentTo
 
 const okBody = `{"token":"tok-123"}`
 
-func TestAgentTokenSource_Row1_Request(t *testing.T) {
+func TestAgentTokenSource_Request(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	src := newStubSource(t, stub, WithAgentWorkload("nightly-report"))
 
@@ -132,7 +128,7 @@ func TestAgentTokenSource_Row1_Request(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row1_EmptyScopesAndWorkloadAreSent(t *testing.T) {
+func TestAgentTokenSource_EmptyScopesAndWorkloadAreSent(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	if _, err := newStubSource(t, stub).ResourceToken(context.Background(), "https://api.example.com"); err != nil {
 		t.Fatalf("ResourceToken: %v", err)
@@ -143,7 +139,7 @@ func TestAgentTokenSource_Row1_EmptyScopesAndWorkloadAreSent(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row2_OrgAndZoneHeaders(t *testing.T) {
+func TestAgentTokenSource_OrgAndZoneHeaders(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	src := newStubSource(t, stub, WithAgentOrg("org-1"), WithAgentZone("zone-1"))
 	if _, err := src.ResourceToken(context.Background(), "https://api.example.com"); err != nil {
@@ -167,7 +163,7 @@ func TestAgentTokenSource_Row2_OrgAndZoneHeaders(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row3_AppID(t *testing.T) {
+func TestAgentTokenSource_AppID(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	if _, err := newStubSource(t, stub, WithAgentAppID("incident-digest")).ResourceToken(context.Background(), "https://api.example.com"); err != nil {
 		t.Fatalf("ResourceToken: %v", err)
@@ -185,7 +181,7 @@ func TestAgentTokenSource_Row3_AppID(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row4_ResourcePassThrough(t *testing.T) {
+func TestAgentTokenSource_ResourcePassThrough(t *testing.T) {
 	const resource = "HTTPS://API.Example.COM:443/a/./b/../c?x=1&y=<2>"
 	stub := &stubAgent{body: okBody}
 	if _, err := newStubSource(t, stub).ResourceToken(context.Background(), resource, "Read:All"); err != nil {
@@ -203,7 +199,7 @@ func TestAgentTokenSource_Row4_ResourcePassThrough(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row5_EmptyResource(t *testing.T) {
+func TestAgentTokenSource_EmptyResource(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	_, err := newStubSource(t, stub).ResourceToken(context.Background(), "")
 	var cfgErr *ConfigurationError
@@ -240,7 +236,7 @@ func TestAgentTokenSource_InvalidUTF8IsRefused(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row42_ControlCharacterInOrgOrZone(t *testing.T) {
+func TestAgentTokenSource_ControlCharacterInOrgOrZone(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	client := WithAgentHTTPClient(&http.Client{Transport: handlerTransport{stub}})
 	for name, opt := range map[string]AgentTokenSourceOption{
@@ -284,7 +280,7 @@ func TestNewAgentTokenSource_InvalidOptionsAreRefused(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row43_ResponseOver1MiB(t *testing.T) {
+func TestAgentTokenSource_ResponseOver1MiB(t *testing.T) {
 	bodies := map[string]string{
 		"oversized token": `{"token":"` + strings.Repeat("a", maxAgentResponseBytes) + `"}`,
 		// A complete object whose padding runs past the cap must not decode
@@ -321,7 +317,7 @@ func TestAgentTokenSource_OversizedErrorIsNotParsed(t *testing.T) {
 	}
 }
 
-// requireUnix skips socket-resolution rows on platforms without rule 3.
+// requireUnix skips socket-resolution tests on platforms without Unix sockets.
 func requireUnix(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -362,7 +358,7 @@ func assertNamesSocket(t *testing.T, err error, path string) {
 	}
 }
 
-func TestAgentTokenSource_Row6_SocketOptionWins(t *testing.T) {
+func TestAgentTokenSource_SocketOptionWins(t *testing.T) {
 	dir := t.TempDir()
 	explicit := filepath.Join(dir, "explicit.sock")
 	fromEnv := filepath.Join(dir, "env.sock")
@@ -373,7 +369,7 @@ func TestAgentTokenSource_Row6_SocketOptionWins(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row7_SocketFromEnvMapping(t *testing.T) {
+func TestAgentTokenSource_SocketFromEnvMapping(t *testing.T) {
 	dir := t.TempDir()
 	fromEnv := filepath.Join(dir, "env.sock")
 	t.Setenv(AgentSocketEnv, filepath.Join(dir, "process.sock"))
@@ -384,7 +380,7 @@ func TestAgentTokenSource_Row7_SocketFromEnvMapping(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row7_SocketFromProcessEnvironment(t *testing.T) {
+func TestAgentTokenSource_SocketFromProcessEnvironment(t *testing.T) {
 	fromEnv := filepath.Join(t.TempDir(), "process.sock")
 	t.Setenv(AgentSocketEnv, fromEnv)
 	assertNamesSocket(t, dialledSocket(t), fromEnv)
@@ -393,24 +389,20 @@ func TestAgentTokenSource_Row7_SocketFromProcessEnvironment(t *testing.T) {
 func TestAgentTokenSource_DefaultSocketResolution(t *testing.T) {
 	requireUnix(t)
 	tests := []struct {
-		row  int
+		name string
 		env  map[string]string
 		want string
 	}{
-		{8, map[string]string{AgentSocketEnv: "", "HOME": "/h"}, "/h/.local/state/keycard/run/agent.sock"},
-		{9, map[string]string{"HOME": "/h"}, "/h/.local/state/keycard/run/agent.sock"},
-		{10, map[string]string{"HOME": "/h", "KEYCARD_HOME": "/k"}, "/k/.local/state/keycard/run/agent.sock"},
-		{11, map[string]string{"HOME": "/h", "XDG_STATE_HOME": "/s"}, "/s/keycard/run/agent.sock"},
-		{12, map[string]string{"HOME": "/h", "XDG_STATE_HOME": "/s", "XDG_RUNTIME_DIR": "/r"}, "/r/keycard/agent.sock"},
-		{13, map[string]string{"HOME": "/h", "XDG_STATE_HOME": "/s", "XDG_RUNTIME_DIR": "/r", "KEYCARD_AGENT_DIR": "/a"}, "/a/agent.sock"},
-		{0, map[string]string{"HOME": "/h", "KEYCARD_HOME": "", "XDG_STATE_HOME": "", "XDG_RUNTIME_DIR": "", "KEYCARD_AGENT_DIR": ""}, "/h/.local/state/keycard/run/agent.sock"},
+		{"EmptySocketUsesHome", map[string]string{AgentSocketEnv: "", "HOME": "/h"}, "/h/.local/state/keycard/run/agent.sock"},
+		{"UnsetSocketUsesHome", map[string]string{"HOME": "/h"}, "/h/.local/state/keycard/run/agent.sock"},
+		{"KeycardHomeOverridesHome", map[string]string{"HOME": "/h", "KEYCARD_HOME": "/k"}, "/k/.local/state/keycard/run/agent.sock"},
+		{"UsesXDGStateHome", map[string]string{"HOME": "/h", "XDG_STATE_HOME": "/s"}, "/s/keycard/run/agent.sock"},
+		{"RuntimeDirOverridesStateHome", map[string]string{"HOME": "/h", "XDG_STATE_HOME": "/s", "XDG_RUNTIME_DIR": "/r"}, "/r/keycard/agent.sock"},
+		{"AgentDirOverridesRuntimeDir", map[string]string{"HOME": "/h", "XDG_STATE_HOME": "/s", "XDG_RUNTIME_DIR": "/r", "KEYCARD_AGENT_DIR": "/a"}, "/a/agent.sock"},
+		{"EmptyValuesAreUnset", map[string]string{"HOME": "/h", "KEYCARD_HOME": "", "XDG_STATE_HOME": "", "XDG_RUNTIME_DIR": "", "KEYCARD_AGENT_DIR": ""}, "/h/.local/state/keycard/run/agent.sock"},
 	}
 	for _, tt := range tests {
-		name := fmt.Sprintf("Row%d", tt.row)
-		if tt.row == 0 {
-			name = "EmptyValuesAreUnset"
-		}
-		t.Run(name, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			got, err := resolveAgentSocket("linux", "", mapGetenv(tt.env))
 			if err != nil {
 				t.Fatalf("resolveAgentSocket: %v", err)
@@ -428,7 +420,7 @@ func TestAgentTokenSource_DefaultSocketResolution(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row14_KeycardTOMLIsNotRead(t *testing.T) {
+func TestAgentTokenSource_KeycardTOMLIsNotRead(t *testing.T) {
 	requireUnix(t)
 	dir := t.TempDir()
 	toml := "[home]\ndir = \"/toml-home\"\n\n[agent]\nDir = \"/toml-agent\"\n"
@@ -441,7 +433,7 @@ func TestAgentTokenSource_Row14_KeycardTOMLIsNotRead(t *testing.T) {
 	assertNamesSocket(t, err, "/h/.local/state/keycard/run/agent.sock")
 }
 
-func TestAgentTokenSource_Row15_NoHome(t *testing.T) {
+func TestAgentTokenSource_NoHome(t *testing.T) {
 	requireUnix(t)
 	stub := &stubAgent{body: okBody}
 	src := mustAgentTokenSource(t,
@@ -527,7 +519,7 @@ func TestAgentTokenSource_RedirectIsNotFollowed(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row16_ConnectFailureLeavesNoState(t *testing.T) {
+func TestAgentTokenSource_ConnectFailureLeavesNoState(t *testing.T) {
 	requireUnix(t)
 	home := t.TempDir()
 	err := dialledSocket(t, WithAgentEnv(map[string]string{"HOME": home}))
@@ -544,7 +536,7 @@ func TestAgentTokenSource_Row16_ConnectFailureLeavesNoState(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row17_RealUnixSocket(t *testing.T) {
+func TestAgentTokenSource_RealUnixSocket(t *testing.T) {
 	requireUnix(t)
 	path := filepath.Join(socketTempDir(t), "agent.sock")
 	stub := &stubAgent{body: `{"token":"tok-unix"}`}
@@ -559,7 +551,7 @@ func TestAgentTokenSource_Row17_RealUnixSocket(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row18_NoSDKCache(t *testing.T) {
+func TestAgentTokenSource_NoSDKCache(t *testing.T) {
 	stub := &stubAgent{body: okBody}
 	src := newStubSource(t, stub)
 	for range 2 {
@@ -572,7 +564,7 @@ func TestAgentTokenSource_Row18_NoSDKCache(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row24_NoExpiresAt(t *testing.T) {
+func TestAgentTokenSource_NoExpiresAt(t *testing.T) {
 	tok, err := newStubSource(t, &stubAgent{body: okBody}).ResourceToken(context.Background(), "https://api.example.com")
 	if err != nil {
 		t.Fatalf("ResourceToken: %v", err)
@@ -582,7 +574,7 @@ func TestAgentTokenSource_Row24_NoExpiresAt(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row25_ExpiresAtInThePast(t *testing.T) {
+func TestAgentTokenSource_ExpiresAtInThePast(t *testing.T) {
 	stub := &stubAgent{body: `{"token":"tok","expiresAt":"2020-01-01T00:00:00Z"}`}
 	tok, err := newStubSource(t, stub).ResourceToken(context.Background(), "https://api.example.com")
 	if err != nil {
@@ -593,7 +585,7 @@ func TestAgentTokenSource_Row25_ExpiresAtInThePast(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row26_NineFractionalDigitsAndClock(t *testing.T) {
+func TestAgentTokenSource_NineFractionalDigitsAndClock(t *testing.T) {
 	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	stub := &stubAgent{body: `{"token":"tok","expiresAt":"2030-01-01T00:01:40.123456789Z"}`}
 	src := newStubSource(t, stub, WithAgentClock(func() time.Time { return now }))
@@ -628,7 +620,7 @@ func TestAgentTokenSource_NilClockIsIgnored(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row27_GrantedScopes(t *testing.T) {
+func TestAgentTokenSource_GrantedScopes(t *testing.T) {
 	stub := &stubAgent{body: `{"token":"tok","scopes":["a","b"]}`}
 	tok, err := newStubSource(t, stub).ResourceToken(context.Background(), "https://api.example.com", "a")
 	if err != nil {
@@ -639,7 +631,7 @@ func TestAgentTokenSource_Row27_GrantedScopes(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row28_NoGrantedScopes(t *testing.T) {
+func TestAgentTokenSource_NoGrantedScopes(t *testing.T) {
 	for _, body := range []string{`{"token":"tok"}`, `{"token":"tok","scopes":[]}`} {
 		tok, err := newStubSource(t, &stubAgent{body: body}).ResourceToken(context.Background(), "https://api.example.com", "a")
 		if err != nil {
@@ -688,7 +680,7 @@ func matchingPredicates(err error) []string {
 	return matched
 }
 
-func TestAgentTokenSource_Row29_ConnectErrorCodes(t *testing.T) {
+func TestAgentTokenSource_ConnectErrorCodes(t *testing.T) {
 	for _, tt := range agentCodePredicates {
 		t.Run(tt.code, func(t *testing.T) {
 			stub := &stubAgent{
@@ -715,7 +707,7 @@ func TestAgentTokenSource_Row29_ConnectErrorCodes(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row30_WrappedAgentError(t *testing.T) {
+func TestAgentTokenSource_WrappedAgentError(t *testing.T) {
 	for _, tt := range agentCodePredicates {
 		if tt.predicate == "" {
 			continue
@@ -727,7 +719,7 @@ func TestAgentTokenSource_Row30_WrappedAgentError(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row31_NonConnectErrorResponse(t *testing.T) {
+func TestAgentTokenSource_NonConnectErrorResponse(t *testing.T) {
 	bodies := []string{
 		`<html>bad gateway</html>`,
 		`{"message":"no code"}`,
@@ -748,7 +740,7 @@ func TestAgentTokenSource_Row31_NonConnectErrorResponse(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row32_UnusableToken(t *testing.T) {
+func TestAgentTokenSource_UnusableToken(t *testing.T) {
 	bodies := map[string]string{
 		"empty token":      `{"token":""}`,
 		"missing token":    `{"expiresAt":"2030-01-01T00:00:00Z"}`,
@@ -770,7 +762,7 @@ func TestAgentTokenSource_Row32_UnusableToken(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row33_ControlCharacterInToken(t *testing.T) {
+func TestAgentTokenSource_ControlCharacterInToken(t *testing.T) {
 	const secret = "secret-token-value"
 	stub := &stubAgent{body: `{"token":"` + secret + `\r\nX-Injected: 1"}`}
 	_, err := newStubSource(t, stub).ResourceToken(context.Background(), "https://api.example.com")
@@ -783,9 +775,7 @@ func TestAgentTokenSource_Row33_ControlCharacterInToken(t *testing.T) {
 	}
 }
 
-// Row 44 is the token byte case; the rest refuse the other ways the decoder
-// would rewrite the response.
-func TestAgentTokenSource_Row44_InvalidUTF8Response(t *testing.T) {
+func TestAgentTokenSource_InvalidUTF8Response(t *testing.T) {
 	const secret = "secret-token-value"
 	bodies := map[string]string{
 		"token byte":           `{"token":"` + secret + "\xff" + `"}`,
@@ -823,7 +813,7 @@ func TestAgentTokenSource_UnparseableExpiresAt(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row34_Retryable(t *testing.T) {
+func TestAgentTokenSource_Retryable(t *testing.T) {
 	for _, tt := range agentCodePredicates {
 		if got := (&AgentError{Code: tt.code}).Retryable(); got != tt.retryable {
 			t.Errorf("%s: Retryable: got %v, want %v", tt.code, got, tt.retryable)
@@ -831,7 +821,7 @@ func TestAgentTokenSource_Row34_Retryable(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row39_ScopesNotAnArrayOfStrings(t *testing.T) {
+func TestAgentTokenSource_ScopesNotAnArrayOfStrings(t *testing.T) {
 	bodies := map[string]string{
 		"string":       `{"token":"tok","scopes":"a b"}`,
 		"non-string":   `{"token":"tok","scopes":["a",42]}`,
@@ -849,7 +839,7 @@ func TestAgentTokenSource_Row39_ScopesNotAnArrayOfStrings(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row40_NullExpiresAt(t *testing.T) {
+func TestAgentTokenSource_NullExpiresAt(t *testing.T) {
 	stub := &stubAgent{body: `{"token":"tok","expiresAt":null}`}
 	tok, err := newStubSource(t, stub).ResourceToken(context.Background(), "https://api.example.com")
 	if err != nil {
@@ -860,7 +850,7 @@ func TestAgentTokenSource_Row40_NullExpiresAt(t *testing.T) {
 	}
 }
 
-func TestAgentTokenSource_Row41_EmptySocketFallsBackToEnv(t *testing.T) {
+func TestAgentTokenSource_EmptySocketFallsBackToEnv(t *testing.T) {
 	fromEnv := filepath.Join(t.TempDir(), "env.sock")
 	err := dialledSocket(t, WithAgentSocket(""), WithAgentEnv(map[string]string{AgentSocketEnv: fromEnv}))
 	assertNamesSocket(t, err, fromEnv)

@@ -119,8 +119,8 @@ func expectBindingConfigError(t *testing.T, err error) {
 	}
 }
 
-// Spec row 1, 8, 12-12d, 15 and integration 2 (bearer-token-verification-middleware): one configured identifier drives the audience and challenge.
-// Spec row 2, 2a and 6 (route-level-auth-gating): scope gates reuse the binding's challenge.
+// One configured identifier drives the audience and challenge.
+// Scope gates reuse the binding's challenge.
 func TestResourceBinding_SingleResourceChallenges(t *testing.T) {
 	warnings := bindingWarnings(t)
 	key := bindingKey(t)
@@ -173,8 +173,8 @@ func TestResourceBinding_SingleResourceChallenges(t *testing.T) {
 	}
 }
 
-// Spec row 8a-8h (bearer-token-verification-middleware): verifier-only modes serve no discovery and omit resource_metadata.
-// Spec row 7 (route-level-auth-gating): out-of-binding scope denial omits resource_metadata.
+// Verifier-only modes serve no discovery and omit resource_metadata.
+// Out-of-binding scope denial omits resource_metadata.
 func TestResourceBinding_VerifierOnly(t *testing.T) {
 	warnings := bindingWarnings(t)
 	key, wrongKey := bindingKey(t), bindingKey(t)
@@ -213,14 +213,14 @@ func TestResourceBinding_VerifierOnly(t *testing.T) {
 			assertBindingResponse(t, sendBindingRequest(h, "/mcp", token, nil), tc.status, tc.code, "")
 		})
 	}
-	_, err := NewResourceBinding(bindingIssuer, WithMultiResource(true), WithResourceAudiences()) // Bearer spec row 8e.
+	_, err := NewResourceBinding(bindingIssuer, WithMultiResource(true), WithResourceAudiences())
 	expectBindingConfigError(t, err)
 	if warnings.Len() != 0 {
 		t.Errorf("unexpected warnings: %s", warnings)
 	}
 }
 
-// Spec row 16, 16a, 16c and 17 (bearer-token-verification-middleware): the request or token selects the zone before verification.
+// The request or token selects the zone before verification.
 func TestResourceBinding_ZoneVerification(t *testing.T) {
 	warnings := bindingWarnings(t)
 	a, b := bindingKey(t), bindingKey(t)
@@ -253,8 +253,8 @@ func TestResourceBinding_ZoneVerification(t *testing.T) {
 	}
 }
 
-// Spec row 13, 14b, 16b, 16d and 17a (bearer-token-verification-middleware): conflicting modes fail at construction.
-// Spec row 8b, 9b and 9d (oauth-metadata-endpoints): conflicting discovery configuration fails at construction.
+// Conflicting modes fail at construction.
+// Conflicting discovery configuration fails at construction.
 func TestResourceBinding_InvalidConfiguration(t *testing.T) {
 	zones := WithResourceIdentifiersByZone(map[string]string{"a": bindingMCP, "b": bindingHost + "/other"})
 	sharedZones := WithResourceIdentifiersByZone(map[string]string{"a": bindingMCP, "b": bindingMCP})
@@ -285,10 +285,10 @@ func TestResourceBinding_InvalidConfiguration(t *testing.T) {
 		})
 	}
 
-	// A token-keyed verifier cannot supply the host/target-only resolver (row 16d).
+	// A token-keyed verifier cannot supply the host/target-only resolver.
 	_, err := makeBinding(t, bindingIssuer, zones).BearerAuth()
 	expectBindingConfigError(t, err)
-	// Go accepts no scalar or map audience option (row 14b); neither standalone
+	// Go accepts no scalar or map audience option; neither standalone
 	// metadata configuration supplies the required bearer audience list.
 	for _, opts := range [][]ResourceBindingOption{{multi}, {multi, sharedZones}} {
 		_, err := makeBinding(t, bindingIssuer, opts...).BearerAuth()
@@ -296,8 +296,8 @@ func TestResourceBinding_InvalidConfiguration(t *testing.T) {
 	}
 }
 
-// Spec row 7 and 14 (bearer-token-verification-middleware): legacy configuration keeps its behavior and warns once.
-// Spec row 8c (oauth-metadata-endpoints): legacy metadata warns once during deprecation.
+// Legacy configuration keeps its behavior and warns once.
+// Legacy metadata warns once during deprecation.
 func TestResourceBinding_LegacyWarnsOnce(t *testing.T) {
 	warnings := bindingWarnings(t)
 	key := bindingKey(t)
@@ -363,7 +363,7 @@ type bindingTransport func(*http.Request) (*http.Response, error)
 
 func (f bindingTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// Spec row 1 and 7 (oauth-metadata-endpoints): the document publishes the configured identifier, query included, verbatim.
+// The document publishes the configured identifier, query included, verbatim.
 func TestResourceBinding_ProtectedResourceDocuments(t *testing.T) {
 	for _, tc := range []struct{ name, target, id string }{
 		{"metadata_1", protectedResourcePath, bindingHost},
@@ -380,7 +380,7 @@ func TestResourceBinding_ProtectedResourceDocuments(t *testing.T) {
 	}
 }
 
-// Spec row 9 (oauth-metadata-endpoints): distinct endpoints have separate metadata and audience policies.
+// Distinct endpoints have separate metadata and audience policies.
 func TestResourceBinding_MultipleDiscoverableEndpoints(t *testing.T) {
 	key := bindingKey(t)
 	keyring := WithBearerKeyring(&pubKeyring{pub: &key.PublicKey})
@@ -398,7 +398,7 @@ func TestResourceBinding_MultipleDiscoverableEndpoints(t *testing.T) {
 	assertBindingResponse(t, sendBindingRequest(mux, "/tools", token, nil), 401, "invalid_token", bindingHost+protectedResourcePath+"/tools")
 }
 
-// Spec row 8 and 8a (oauth-metadata-endpoints): verifier-only modes leave AS metadata available and serve no resource document.
+// Verifier-only modes leave AS metadata available and serve no resource document.
 func TestResourceBinding_MetadataVerifierOnly(t *testing.T) {
 	warnings := bindingWarnings(t)
 	for _, option := range []ResourceBindingOption{WithResourceIdentifier("urn:example:service"), WithMultiResource(true), WithAllowAnyAudience(true)} {
@@ -426,7 +426,7 @@ func TestResourceBinding_MetadataVerifierOnly(t *testing.T) {
 	}
 }
 
-// Spec row 4a, 4b, 9a, 9c and integration 2 (oauth-metadata-endpoints): zone documents list only configured zone issuers.
+// Zone documents list only configured zone issuers.
 func TestResourceBinding_ZoneMetadata(t *testing.T) {
 	warnings := bindingWarnings(t)
 	base := bindingIssuer + ":8443"
@@ -466,7 +466,7 @@ func TestResourceBinding_ZoneMetadata(t *testing.T) {
 	}
 }
 
-// Spec row 4b (oauth-metadata-endpoints): zones sharing a metadata path select their
+// Zones sharing a metadata path select their
 // document by host, with the scheme's default port optional on either side.
 func TestResourceBinding_ZoneMetadataDefaultPort(t *testing.T) {
 	idA, idB := "https://a.example.com:443/mcp", "https://b.example.com/mcp"
@@ -507,7 +507,7 @@ func TestResourceBinding_ZoneMetadataRejectsDuplicateExactAuthority(t *testing.T
 	}
 }
 
-// Spec row 10 (oauth-metadata-endpoints): the application mounts auth but registers discovery at the host root.
+// The application mounts auth but registers discovery at the host root.
 func TestResourceBinding_MountedDiscovery(t *testing.T) {
 	const id = bindingHost + "/app/mcp"
 	b := makeBinding(t, bindingIssuer, WithResourceIdentifier(id))

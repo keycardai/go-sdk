@@ -40,7 +40,7 @@ func gzipBytes(t *testing.T, data []byte) []byte {
 	return buf.Bytes()
 }
 
-// Spec row 1: gzip token response inflates above 1 MiB; reading stops at the decoded limit and returns invalid_response.
+// Gzip token response inflates above 1 MiB; reading stops at the decoded limit and returns invalid_response.
 func TestResponseBodyLimit_GzipTokenResponse(t *testing.T) {
 	compressed := gzipBytes(t, makeOversizedJSON(1024))
 	if int64(len(compressed)) >= MaxResponseBodyBytes {
@@ -88,7 +88,7 @@ func TestResponseBodyLimit_GzipTokenResponse(t *testing.T) {
 	}
 }
 
-// Spec row 1: exact 1 MiB decoded body succeeds and 1 MiB + 1 byte fails.
+// Exact 1 MiB decoded body succeeds and 1 MiB + 1 byte fails.
 func TestResponseBodyLimit_ExactBoundary(t *testing.T) {
 	exact := makeExactLimitJSON()
 	over := makeOversizedJSON(1)
@@ -140,7 +140,7 @@ func TestResponseBodyLimit_ExactBoundary(t *testing.T) {
 	}
 }
 
-// Spec row 1a: cached discovery lookup receives oversized bodies with 200, 429, 503, or 400; transient statuses are not negatively cached while 400 may be cached.
+// Cached discovery lookup receives oversized bodies with 200, 429, 503, or 400; transient statuses are not negatively cached while 400 may be cached.
 func TestResponseBodyLimit_DiscoveryNegativeCaching(t *testing.T) {
 	cases := []struct {
 		status             int
@@ -229,7 +229,7 @@ func TestResponseBodyLimit_DiscoveryNegativeCaching(t *testing.T) {
 	}
 }
 
-// Spec row 1a: oversized JWKS discovery and key set responses are retryable without a delay.
+// Oversized JWKS discovery and key set responses are retryable without a delay.
 func TestResponseBodyLimit_JWKS(t *testing.T) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -314,7 +314,7 @@ func testResponseBodyLimitJWKS(t *testing.T, privateKey *rsa.PrivateKey, status 
 	}
 }
 
-// Spec row 1a: oversized device discovery is retryable without a delay.
+// Oversized device discovery is retryable without a delay.
 func TestResponseBodyLimit_DeviceDiscovery(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +354,7 @@ func TestResponseBodyLimit_DeviceDiscovery(t *testing.T) {
 	}
 }
 
-// Spec row 1c: token endpoint returns 400 with oversized body; returns invalid_response with status 400 and no OAuth error body parsing.
+// Token endpoint returns 400 with oversized body; returns invalid_response with status 400 and no OAuth error body parsing.
 func TestResponseBodyLimit_TokenEndpoint400Oversized(t *testing.T) {
 	prefix := `{"error":"invalid_grant","error_description":"`
 	suffix := `"}`
@@ -397,7 +397,7 @@ func TestResponseBodyLimit_TokenEndpoint400Oversized(t *testing.T) {
 	}
 }
 
-// Spec row 1b and device row 36: device poll oversized body on 429/503 wraps in DevicePollError with undoubled interval; PollToken returns invalid_response on 200/400/429/503.
+// Device poll oversized body on 429/503 wraps in DevicePollError with undoubled interval; PollToken returns invalid_response on 200/400/429/503.
 func TestResponseBodyLimit_DevicePolling(t *testing.T) {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		var pollCount atomic.Int32
@@ -523,7 +523,7 @@ func TestResponseBodyLimit_DCRAndUserInfo(t *testing.T) {
 	}
 }
 
-// Spec row 1c: an oversized body on a non-2xx status other than 429 or 5xx is not retryable.
+// An oversized body on a non-2xx status other than 429 or 5xx is not retryable.
 func TestResponseBodyLimit_OversizedRetryable(t *testing.T) {
 	cases := []struct {
 		status int
@@ -544,7 +544,7 @@ func TestResponseBodyLimit_OversizedRetryable(t *testing.T) {
 	}
 }
 
-// Spec row 36: device authorization WaitForToken returns invalid_response directly for an oversized 200 or 400.
+// Device authorization WaitForToken returns invalid_response directly for an oversized 200 or 400.
 func TestResponseBodyLimit_WaitForTokenOversized(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusBadRequest} {
 		var polls atomic.Int32

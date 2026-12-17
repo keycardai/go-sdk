@@ -60,7 +60,7 @@ func TestDeviceDiscovery_MissingEndpointCachedForNegativeTTL(t *testing.T) {
 	}
 }
 
-// Spec row 37 (device authorization): a 503 Retry-After gates only later discovery.
+// A 503 Retry-After gates only later discovery.
 func TestDeviceDiscovery_RetryAfter(t *testing.T) {
 	zone := newFakeZone(t)
 	zone.discoveryStatus.Store(http.StatusServiceUnavailable)

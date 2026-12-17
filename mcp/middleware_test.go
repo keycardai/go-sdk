@@ -23,7 +23,7 @@ func TestResourceBinding_BearerAuthRejectsEmptyAlgorithms(t *testing.T) {
 	}
 }
 
-// Spec row 27 (bearer-token-verification-middleware): reject an allowlist with a supplied verifier.
+// Reject an allowlist with a supplied verifier.
 func TestNewBearerAuth_RejectsAlgorithmsWithVerifier(t *testing.T) {
 	_, err := NewBearerAuth(&mockTokenVerifier{}, WithBearerAlgorithms())
 	if _, ok := err.(*oauth.ConfigurationError); !ok {

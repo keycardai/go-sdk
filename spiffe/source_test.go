@@ -24,7 +24,7 @@ const (
 	spiffeID = "spiffe://example.org/service"
 )
 
-// Spec rows 11 and 15: construction does not connect; an unreachable agent
+// Construction does not connect; an unreachable agent
 // yields a retryable runtime error with the connection timeout as its cause.
 func TestLazyConnectionAndTimeout(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent.sock")
@@ -51,7 +51,7 @@ func TestFetchRetriesWhenAgentStarts(t *testing.T) {
 	requireToken(t, source, "header.payload.signature")
 }
 
-// Spec row 12: a missing audience fails construction.
+// A missing audience fails construction.
 func TestMissingAudience(t *testing.T) {
 	for _, value := range []string{"", " \t"} {
 		_, err := NewSpiffeJwtSvidSource(value)
@@ -59,7 +59,7 @@ func TestMissingAudience(t *testing.T) {
 	}
 }
 
-// Spec row 13: resolve SPIFFE_ENDPOINT_SOCKET on first fetch when no path is set.
+// Resolve SPIFFE_ENDPOINT_SOCKET on first fetch when no path is set.
 func TestSocketFallback(t *testing.T) {
 	t.Setenv(workloadapi.SocketEnv, "")
 	source := newSource(t)
@@ -73,7 +73,7 @@ func TestSocketFallback(t *testing.T) {
 	requireToken(t, source, "header.payload.signature")
 }
 
-// Spec row 14: the request carries the audience and optional SPIFFE ID, and
+// The request carries the audience and optional SPIFFE ID, and
 // the response is an opaque compact token. The first SVID is the default.
 func TestFetchJWT(t *testing.T) {
 	t.Setenv(workloadapi.SocketEnv, "not a socket")
@@ -98,7 +98,7 @@ func TestFetchJWT(t *testing.T) {
 	}
 }
 
-// Spec row 15: failures to issue an SVID are retryable and preserve their cause.
+// Failures to issue an SVID are retryable and preserve their cause.
 func TestNoSVID(t *testing.T) {
 	t.Run("empty set", func(t *testing.T) {
 		path := serveWorkloadAPI(t, func(context.Context, *workload.JWTSVIDRequest) (*workload.JWTSVIDResponse, error) {
@@ -140,7 +140,7 @@ func TestCanceledFetchIsNotRetryable(t *testing.T) {
 	}
 }
 
-// Spec row 16: a rotated SVID is used on the next fetch.
+// A rotated SVID is used on the next fetch.
 func TestRotatedSVID(t *testing.T) {
 	var requests atomic.Int32
 	path := serveWorkloadAPI(t, func(context.Context, *workload.JWTSVIDRequest) (*workload.JWTSVIDResponse, error) {

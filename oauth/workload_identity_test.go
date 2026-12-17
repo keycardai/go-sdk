@@ -82,7 +82,7 @@ func TestWorkloadIdentity_FetchesFreshTokenEveryExchange(t *testing.T) {
 	}
 }
 
-// Spec row 23: a plain custom source error is not retryable.
+// A plain custom source error is not retryable.
 func TestWorkloadIdentity_WrapsCustomSourceError(t *testing.T) {
 	cause := errors.New("socket unavailable")
 	cred, err := NewWorkloadIdentity(IdentityTokenFunc(func(_ context.Context) (string, error) {
@@ -136,7 +136,7 @@ func TestWorkloadIdentity_PassesThroughTypedSourceError(t *testing.T) {
 	}
 }
 
-// Spec row 24: a marked custom error retains its identity and cause.
+// A marked custom error retains its identity and cause.
 func TestWorkloadIdentity_PassesThroughMarkedCustomError(t *testing.T) {
 	cause := errors.New("temporarily unavailable")
 	marked := &WorkloadIdentityRuntimeError{Source: "test-source", Err: cause, Transient: true}
@@ -200,7 +200,7 @@ func TestNewFileTokenSource_ConfigErrorOnMissingFile(t *testing.T) {
 	}
 }
 
-// Spec rows 21 and 22: an emptied or removed token file is retryable at runtime.
+// An emptied or removed token file is retryable at runtime.
 func TestFileTokenSource_RetryableAfterConstruction(t *testing.T) {
 	for name, invalidate := range map[string]func(string) error{
 		"emptied": func(path string) error { return os.WriteFile(path, nil, 0600) },
@@ -360,7 +360,7 @@ func TestGCPMetadataTokenSource_RuntimeErrorOnFailure(t *testing.T) {
 				http.Error(w, "not found", http.StatusNotFound)
 			},
 		},
-		// Spec row 20: the 429 status wins regardless of the body.
+		// The 429 status wins regardless of the body.
 		{
 			name: "rate limited",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
@@ -530,7 +530,7 @@ func TestFlyTokenSource_EmptyObjectBodyWithoutAudience(t *testing.T) {
 }
 
 func TestFlyTokenSource_RuntimeErrorOnFailure(t *testing.T) {
-	// Spec row 20: the 429 status wins regardless of the body.
+	// The 429 status wins regardless of the body.
 	for _, body := range []string{"", `{"error":"invalid_client"}`} {
 		t.Run("429 "+body, func(t *testing.T) {
 			socketPath := startFlySocketServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -579,7 +579,7 @@ func TestFlyTokenSource_RuntimeErrorOnFailure(t *testing.T) {
 	})
 }
 
-// Spec row 4f: reading the configured or unset client ID does not fetch a token.
+// Reading the configured or unset client ID does not fetch a token.
 func TestWorkloadIdentity_ClientIDGetter(t *testing.T) {
 	source := IdentityTokenFunc(func(_ context.Context) (string, error) {
 		t.Fatal("reading the client ID must not call the token source")
@@ -635,7 +635,7 @@ func TestWorkloadIdentity_ClientID(t *testing.T) {
 	})
 }
 
-// Spec row 15: a source marks an agent or SVID failure Transient, so it is
+// A source marks an agent or SVID failure Transient, so it is
 // retryable with its cause preserved; caller cancellation is not retryable.
 func TestWorkloadIdentityRuntimeError_Transient(t *testing.T) {
 	errNoSVID := errors.New("no JWT-SVID returned")

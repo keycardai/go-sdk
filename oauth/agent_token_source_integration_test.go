@@ -18,10 +18,8 @@ import (
 	"time"
 )
 
-// Tests named TestAgentIntegration_RowN implement the SDK-observable part of
-// row N of the Integration Tests table in keycard-sdk-spec
-// specs/delegated-access/local-agent-token-source.md, against a fake agent on a
-// real Unix socket and a resource server verifying the fake zone's signature.
+// These tests use a fake agent on a real Unix socket and a resource server
+// verifying the fake zone's signature.
 // Nothing here needs the keycard binary or a network.
 
 // fakeAgent stands in for the keycard agent daemon: it approves every request
@@ -176,7 +174,7 @@ func startResourceServer(t *testing.T, zone *signingZone) *httptest.Server {
 	return srv
 }
 
-func TestAgentIntegration_Row1_MintWithNoApplicationCredential(t *testing.T) {
+func TestAgentIntegration_MintWithNoApplicationCredential(t *testing.T) {
 	agent, zone, socket := startFakeAgent(t)
 	const resource = "https://api.example.com"
 
@@ -196,7 +194,7 @@ func TestAgentIntegration_Row1_MintWithNoApplicationCredential(t *testing.T) {
 	}
 }
 
-func TestAgentIntegration_Row2_ResourceTransportVerifies(t *testing.T) {
+func TestAgentIntegration_ResourceTransportVerifies(t *testing.T) {
 	_, zone, socket := startFakeAgent(t)
 	srv := startResourceServer(t, zone)
 
@@ -214,7 +212,7 @@ func TestAgentIntegration_Row2_ResourceTransportVerifies(t *testing.T) {
 	}
 }
 
-func TestAgentIntegration_Row3_RepeatsReachTheAgent(t *testing.T) {
+func TestAgentIntegration_RepeatsReachTheAgent(t *testing.T) {
 	agent, zone, socket := startFakeAgent(t)
 	srv := startResourceServer(t, zone)
 	src := mustAgentTokenSource(t, WithAgentSocket(socket))
@@ -249,7 +247,7 @@ func TestAgentIntegration_Row3_RepeatsReachTheAgent(t *testing.T) {
 	}
 }
 
-func TestAgentIntegration_Row4_Declined(t *testing.T) {
+func TestAgentIntegration_Declined(t *testing.T) {
 	agent, _, socket := startFakeAgent(t)
 	_, err := mustAgentTokenSource(t, WithAgentSocket(socket)).ResourceToken(context.Background(), "https://api.example.com", "admin")
 	if !IsDeclined(err) {
@@ -260,7 +258,7 @@ func TestAgentIntegration_Row4_Declined(t *testing.T) {
 	}
 }
 
-func TestAgentIntegration_Row5_UnknownAppID(t *testing.T) {
+func TestAgentIntegration_UnknownAppID(t *testing.T) {
 	_, _, socket := startFakeAgent(t)
 	_, err := mustAgentTokenSource(t, WithAgentSocket(socket), WithAgentAppID("no-such-app")).
 		ResourceToken(context.Background(), "https://api.example.com")
@@ -269,7 +267,7 @@ func TestAgentIntegration_Row5_UnknownAppID(t *testing.T) {
 	}
 }
 
-func TestAgentIntegration_Row6_DeclaredAppIDClaim(t *testing.T) {
+func TestAgentIntegration_DeclaredAppIDClaim(t *testing.T) {
 	_, zone, socket := startFakeAgent(t)
 	tok, err := mustAgentTokenSource(t, WithAgentSocket(socket), WithAgentAppID("incident-digest")).
 		ResourceToken(context.Background(), "https://api.example.com")
@@ -293,7 +291,7 @@ func defaultSocketEnv(t *testing.T) (map[string]string, string) {
 	return map[string]string{"HOME": home}, filepath.Join(home, ".local", "state", "keycard", "run", "agent.sock")
 }
 
-func TestAgentIntegration_Row7_DefaultSocketReachesDaemon(t *testing.T) {
+func TestAgentIntegration_DefaultSocketReachesDaemon(t *testing.T) {
 	requireUnix(t)
 	env, path := defaultSocketEnv(t)
 	// The CLI creates these directories when the daemon starts.
@@ -318,7 +316,7 @@ func TestAgentIntegration_Row7_DefaultSocketReachesDaemon(t *testing.T) {
 	}
 }
 
-func TestAgentIntegration_Row8_DaemonStopped(t *testing.T) {
+func TestAgentIntegration_DaemonStopped(t *testing.T) {
 	requireUnix(t)
 	env, path := defaultSocketEnv(t)
 	_, err := mustAgentTokenSource(t, WithAgentEnv(env), WithAgentOrg("org-1"), WithAgentZone("zone-1")).

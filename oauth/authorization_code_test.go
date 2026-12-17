@@ -96,7 +96,7 @@ func TestBuildAuthorizeURL_DefaultsMethodAndOmitsEmptyScope(t *testing.T) {
 	}
 }
 
-// Spec row 3a: preserve unrelated endpoint parameters and replace SDK parameters.
+// Preserve unrelated endpoint parameters and replace SDK parameters.
 func TestBuildAuthorizeURL_EndpointQuery(t *testing.T) {
 	raw, err := BuildAuthorizeURL("https://as.example/authorize?tenant=acme&client_id=x&client%5Fid=y", AuthorizeURLParams{
 		ClientID:      "sdk-client",
@@ -121,7 +121,7 @@ func TestBuildAuthorizeURL_EndpointQuery(t *testing.T) {
 	}
 }
 
-// Spec row 3b: replace inherited resources with distinct ordered SDK resources.
+// Replace inherited resources with distinct ordered SDK resources.
 func TestBuildAuthorizeURL_Resources(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

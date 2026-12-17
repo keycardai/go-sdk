@@ -241,7 +241,7 @@ func verifyAssertionSignature(t *testing.T, cred *WebIdentityCredential, asserti
 	}
 }
 
-// Spec WebIdentity row 8: without a client id, client authentication fails before
+// Without a client id, client authentication fails before
 // the credential creates or loads a key.
 func TestWebIdentityClientAuthentication_NoClientIDCreatesNoKey(t *testing.T) {
 	dir := t.TempDir()

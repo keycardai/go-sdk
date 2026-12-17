@@ -78,7 +78,7 @@ func fakeClock(c *TokenExchangeClient) func(time.Duration) {
 	}
 }
 
-// Spec row 8 (token exchange): transient discovery errors gate new fetches until expiry.
+// Transient discovery errors gate new fetches until expiry.
 func TestTokenEndpoint_TransientFailurePacesRetry(t *testing.T) {
 	cases := map[string]func(*discoveryServer){
 		"500": func(ds *discoveryServer) { ds.status(http.StatusInternalServerError) },
@@ -130,7 +130,7 @@ func TestTokenEndpoint_TransientFailurePacesRetry(t *testing.T) {
 	}
 }
 
-// Spec row 5 (base): deterministic failures use only the negative TTL.
+// Deterministic failures use only the negative TTL.
 func TestTokenEndpoint_DeterministicFailureRememberedForNegativeTTL(t *testing.T) {
 	cases := map[string]struct {
 		fail  func(*discoveryServer)
@@ -292,7 +292,7 @@ func TestTokenEndpoint_RediscoversAfterDiscoveryTTL(t *testing.T) {
 	}
 }
 
-// Spec row 6 (base): a caller deadline does not poison a shared metadata fetch.
+// A caller deadline does not poison a shared metadata fetch.
 func TestTokenEndpoint_CancelledCallerDoesNotPoisonFetch(t *testing.T) {
 	for _, deadline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("deadline=%v", deadline), func(t *testing.T) {
@@ -424,7 +424,7 @@ func TestTokenEndpoint_FetchTimeoutBoundsDetachedFetch(t *testing.T) {
 	}
 }
 
-// Spec row 7 (client credentials): transient discovery errors pace recovery.
+// Transient discovery errors pace recovery.
 func TestClientCredentialsClient_TransientDiscoveryFailurePacesRetry(t *testing.T) {
 	var discoveryRequests atomic.Int32
 	var failFirst atomic.Bool

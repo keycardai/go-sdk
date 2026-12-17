@@ -118,7 +118,7 @@ func TestBearerMiddleware_ValidTokenPopulatesAuthInfo(t *testing.T) {
 	}
 }
 
-// Spec rows 4a and 4b: the caller exposes all audiences and the issued actor chain.
+// The caller exposes all audiences and the issued actor chain.
 func TestBearerMiddleware_VerifiedCallerClaims(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -130,10 +130,8 @@ func TestBearerMiddleware_VerifiedCallerClaims(t *testing.T) {
 		aud  []string
 		act  map[string]any
 	}{
-		// Spec row 4a:
-		{name: "row_4a", aud: []string{"resource-a", "resource-b"}, act: actor},
-		// Spec row 4b:
-		{name: "row_4b", aud: []string{"resource-a"}},
+		{name: "multiple audiences and actor", aud: []string{"resource-a", "resource-b"}, act: actor},
+		{name: "single audience without actor", aud: []string{"resource-a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Now().Unix()
@@ -326,13 +324,13 @@ func TestBearerMiddleware_AudienceIntersection(t *testing.T) {
 		aud    []string
 		status int
 	}{
-		// Spec row 8a: a scalar audience matches the second configured value.
+		// A scalar audience matches the second configured value.
 		{"scalar match", []string{"resource-b"}, http.StatusOK},
-		// Spec row 8b: a scalar audience matches none of the configured values.
+		// A scalar audience matches none of the configured values.
 		{"scalar mismatch", []string{"resource-c"}, http.StatusUnauthorized},
-		// Spec row 8c: an array audience intersects the configured values.
+		// An array audience intersects the configured values.
 		{"array match", []string{"resource-c", "resource-b"}, http.StatusOK},
-		// Spec row 8d: an array audience does not intersect the configured values.
+		// An array audience does not intersect the configured values.
 		{"array mismatch", []string{"resource-c", "resource-d"}, http.StatusUnauthorized},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

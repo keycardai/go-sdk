@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// SDK-93, spec jwks-caching rows 14 to 19: the per-jwks_uri key set and the
+// SDK-93: The per-jwks_uri key set and the
 // unknown-kid refetch cooldown.
 
 func cooldownZone(t *testing.T, kids *atomic.Value, fetches *atomic.Int32) *httptest.Server {
@@ -114,7 +114,7 @@ func (c jwksWaitingContext) Done() <-chan struct{} {
 	return c.Context.Done()
 }
 
-// Spec row 17: concurrent lookups for different kids share a single JWKS fetch.
+// Concurrent lookups for different kids share a single JWKS fetch.
 func TestJWKSOAuthKeyring_ConcurrentMissesForDifferentKidsShareOneFetch(t *testing.T) {
 	t.Run("cold cache", func(t *testing.T) {
 		testConcurrentJWKSLookups(t, []string{"a", "b", "c", "d"})
@@ -128,7 +128,7 @@ func TestJWKSOAuthKeyring_ConcurrentMissesForDifferentKidsShareOneFetch(t *testi
 	})
 }
 
-// Spec jwks-caching row 9: concurrent lookups for the same issuer, kid, and alg share one fetch.
+// Concurrent lookups for the same issuer, kid, and alg share one fetch.
 func TestJWKSOAuthKeyring_ConcurrentLookupsForSameKey(t *testing.T) {
 	testConcurrentJWKSLookups(t, []string{"a", "a", "a", "a"})
 }

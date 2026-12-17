@@ -100,7 +100,7 @@ func TestJWKSOAuthKeyring_KeyNotFound(t *testing.T) {
 	}
 }
 
-// Spec jwks-caching row 2: a second lookup for the same issuer, kid, and alg uses the key cache.
+// A second lookup for the same issuer, kid, and alg uses the key cache.
 func TestJWKSOAuthKeyring_CachesKeys(t *testing.T) {
 	privateKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 	fetchCount := 0

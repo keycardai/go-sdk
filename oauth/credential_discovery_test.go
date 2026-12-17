@@ -101,13 +101,13 @@ func wantCredentialDiscoveryError(t *testing.T, env map[string]string, reason Cr
 	return discoveryErr
 }
 
-// Spec row 1: discover a client secret from its environment variables.
+// Discover a client secret from its environment variables.
 func TestDiscoverCredentialClientSecret(t *testing.T) {
 	setCredentialDiscoveryEnv(t, map[string]string{"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret"})
 	wantDiscoveredSecret(t, nil, "client", "secret")
 }
 
-// Spec row 2: each token-file variable configures a workload identity.
+// Each token-file variable configures a workload identity.
 func TestDiscoverCredentialWorkloadFromEachTokenFileVar(t *testing.T) {
 	path := writeDiscoveryToken(t, "projected")
 	for _, name := range []string{
@@ -120,14 +120,14 @@ func TestDiscoverCredentialWorkloadFromEachTokenFileVar(t *testing.T) {
 	}
 }
 
-// Spec row 3: an empty process environment has no credential.
+// An empty process environment has no credential.
 func TestDiscoverCredentialEmptyEnvironment(t *testing.T) {
 	setCredentialDiscoveryEnv(t, nil)
 	t.Setenv("KEYCARD_ZONE_URL", "https://zone.example")
 	wantCredentialDiscoveryError(t, nil, "absent", nil)
 }
 
-// Spec row 4: a secret without an ID is incomplete without a selector.
+// A secret without an ID is incomplete without a selector.
 func TestDiscoverCredentialSecretWithoutID(t *testing.T) {
 	env := map[string]string{"KEYCARD_CLIENT_SECRET": "secret"}
 	wantCredentialDiscoveryError(t, env, "incomplete", nil)
@@ -137,7 +137,7 @@ func TestDiscoverCredentialSecretWithoutID(t *testing.T) {
 	wantDiscoveredWorkload(t, env, "", "projected")
 }
 
-// Spec row 5: client secret and workload identity are ambiguous without a selector.
+// Client secret and workload identity are ambiguous without a selector.
 func TestDiscoverCredentialAmbiguous(t *testing.T) {
 	err := wantCredentialDiscoveryError(t, map[string]string{
 		"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret",
@@ -150,7 +150,7 @@ func TestDiscoverCredentialAmbiguous(t *testing.T) {
 	}
 }
 
-// Spec row 6: each valid selector, including the alias, selects its type.
+// Each valid selector, including the alias, selects its type.
 func TestDiscoverCredentialExplicitType(t *testing.T) {
 	dir := t.TempDir()
 	env := map[string]string{
@@ -173,7 +173,7 @@ func TestDiscoverCredentialExplicitType(t *testing.T) {
 	}
 }
 
-// Spec row 7: an unknown selector is rejected and lists the canonical types.
+// An unknown selector is rejected and lists the canonical types.
 func TestDiscoverCredentialUnknownType(t *testing.T) {
 	err := wantCredentialDiscoveryError(t, map[string]string{"KEYCARD_APPLICATION_CREDENTIAL_TYPE": "unsupported"}, "unknown_type", nil)
 	for _, name := range []string{"client_secret", "workload_identity", "web_identity"} {
@@ -183,7 +183,7 @@ func TestDiscoverCredentialUnknownType(t *testing.T) {
 	}
 }
 
-// Spec row 8: an unknown selector wins over a configured client secret.
+// An unknown selector wins over a configured client secret.
 func TestDiscoverCredentialUnknownTypeWinsOverClientSecret(t *testing.T) {
 	wantCredentialDiscoveryError(t, map[string]string{
 		"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret",
@@ -191,7 +191,7 @@ func TestDiscoverCredentialUnknownTypeWinsOverClientSecret(t *testing.T) {
 	}, "unknown_type", []string{"client_secret"})
 }
 
-// Spec row 9: an explicit client secret without the secret is not satisfiable.
+// An explicit client secret without the secret is not satisfiable.
 func TestDiscoverCredentialExplicitClientSecretWithoutSecret(t *testing.T) {
 	wantCredentialDiscoveryError(t, map[string]string{
 		"KEYCARD_APPLICATION_CREDENTIAL_TYPE": "client_secret",
@@ -199,26 +199,26 @@ func TestDiscoverCredentialExplicitClientSecretWithoutSecret(t *testing.T) {
 	}, "not_satisfiable", nil)
 }
 
-// Spec row 10: an explicit workload identity without a token file is not satisfiable.
+// An explicit workload identity without a token file is not satisfiable.
 func TestDiscoverCredentialExplicitWorkloadWithoutTokenFile(t *testing.T) {
 	wantCredentialDiscoveryError(t, map[string]string{
 		"KEYCARD_APPLICATION_CREDENTIAL_TYPE": "workload_identity",
 	}, "not_satisfiable", nil)
 }
 
-// Spec row 11: a client ID without a secret attaches to a workload identity.
+// A client ID without a secret attaches to a workload identity.
 func TestDiscoverCredentialWorkloadAttachesClientID(t *testing.T) {
 	wantDiscoveredWorkload(t, map[string]string{
 		"KEYCARD_CLIENT_ID": "client", "AWS_WEB_IDENTITY_TOKEN_FILE": writeDiscoveryToken(t, "projected"),
 	}, "client", "projected")
 }
 
-// Spec row 12: a client ID alone does not configure a credential.
+// A client ID alone does not configure a credential.
 func TestDiscoverCredentialClientIDAlone(t *testing.T) {
 	wantCredentialDiscoveryError(t, map[string]string{"KEYCARD_CLIENT_ID": "client"}, "absent", nil)
 }
 
-// Spec row 13: the first non-empty file variable wins under the legacy selector.
+// The first non-empty file variable wins under the legacy selector.
 func TestDiscoverCredentialExplicitWorkloadPrefersKeycardTokenFile(t *testing.T) {
 	env := map[string]string{
 		"KEYCARD_APPLICATION_CREDENTIAL_TYPE":      "eks_workload_identity",
@@ -232,7 +232,7 @@ func TestDiscoverCredentialExplicitWorkloadPrefersKeycardTokenFile(t *testing.T)
 	wantDiscoveredWorkload(t, env, "", "container")
 }
 
-// Spec row 14: missing and empty token files surface the token source's error.
+// Missing and empty token files surface the token source's error.
 func TestDiscoverCredentialInvalidTokenFile(t *testing.T) {
 	for _, tt := range []struct {
 		name, path string
@@ -255,7 +255,7 @@ func TestDiscoverCredentialInvalidTokenFile(t *testing.T) {
 	}
 }
 
-// Spec row 15: an explicit map replaces the process environment.
+// An explicit map replaces the process environment.
 func TestDiscoverCredentialExplicitEnvironment(t *testing.T) {
 	setCredentialDiscoveryEnv(t, map[string]string{
 		"KEYCARD_CLIENT_ID": "process", "KEYCARD_CLIENT_SECRET": "process",
@@ -265,7 +265,7 @@ func TestDiscoverCredentialExplicitEnvironment(t *testing.T) {
 	wantDiscoveredWorkload(t, map[string]string{"AWS_WEB_IDENTITY_TOKEN_FILE": writeDiscoveryToken(t, "explicit")}, "", "explicit")
 }
 
-// Spec row 16: web identity uses the supplied directory and server name.
+// Web identity uses the supplied directory and server name.
 func TestDiscoverCredentialNamedWebIdentity(t *testing.T) {
 	dir := t.TempDir()
 	cred := wantDiscoveredWebIdentity(t, map[string]string{"KEYCARD_WEB_IDENTITY_KEY_STORAGE_DIR": dir}, dir, WithWebIdentityServerName("my-server"))
@@ -274,7 +274,7 @@ func TestDiscoverCredentialNamedWebIdentity(t *testing.T) {
 	}
 }
 
-// Spec row 17: web identity has a default key ID when no server name is supplied.
+// Web identity has a default key ID when no server name is supplied.
 func TestDiscoverCredentialUnnamedWebIdentity(t *testing.T) {
 	dir := t.TempDir()
 	cred := wantDiscoveredWebIdentity(t, map[string]string{"KEYCARD_WEB_IDENTITY_KEY_STORAGE_DIR": dir}, dir)
@@ -283,7 +283,7 @@ func TestDiscoverCredentialUnnamedWebIdentity(t *testing.T) {
 	}
 }
 
-// Spec row 18: a client secret and a web identity are ambiguous.
+// A client secret and a web identity are ambiguous.
 func TestDiscoverCredentialAmbiguousClientSecretAndWeb(t *testing.T) {
 	wantCredentialDiscoveryError(t, map[string]string{
 		"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret",
@@ -291,7 +291,7 @@ func TestDiscoverCredentialAmbiguousClientSecretAndWeb(t *testing.T) {
 	}, "ambiguous", []string{"client_secret", "web_identity"})
 }
 
-// Spec row 19: a workload identity and a web identity are ambiguous.
+// A workload identity and a web identity are ambiguous.
 func TestDiscoverCredentialAmbiguousWorkloadAndWeb(t *testing.T) {
 	wantCredentialDiscoveryError(t, map[string]string{
 		"AWS_WEB_IDENTITY_TOKEN_FILE":          writeDiscoveryToken(t, "projected"),
@@ -299,25 +299,25 @@ func TestDiscoverCredentialAmbiguousWorkloadAndWeb(t *testing.T) {
 	}, "ambiguous", []string{"workload_identity", "web_identity"})
 }
 
-// Spec row 20: explicit web identity can use its default directory.
+// Explicit web identity can use its default directory.
 func TestDiscoverCredentialExplicitWebIdentityUsesDefaultDirectory(t *testing.T) {
 	wantDiscoveredWebIdentity(t, map[string]string{"KEYCARD_APPLICATION_CREDENTIAL_TYPE": "web_identity"}, resolveWebIdentityStorageDir())
 }
 
-// Spec row 21: an explicit map configures web identity instead of the process credential.
+// An explicit map configures web identity instead of the process credential.
 func TestDiscoverCredentialExplicitEnvironmentBuildsWebIdentity(t *testing.T) {
 	setCredentialDiscoveryEnv(t, map[string]string{"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret"})
 	dir := t.TempDir()
 	wantDiscoveredWebIdentity(t, map[string]string{"KEYCARD_WEB_IDENTITY_KEY_STORAGE_DIR": dir}, dir)
 }
 
-// Spec row 22: an empty explicit map reports absent even with a process credential.
+// An empty explicit map reports absent even with a process credential.
 func TestDiscoverCredentialEmptyExplicitEnvironmentIsAbsent(t *testing.T) {
 	setCredentialDiscoveryEnv(t, map[string]string{"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret"})
 	wantCredentialDiscoveryError(t, map[string]string{}, "absent", nil)
 }
 
-// Spec rows 23 and 24: web identity discovery carries an optional client ID.
+// Web identity discovery carries an optional client ID.
 func TestDiscoverCredentialWebIdentityClientID(t *testing.T) {
 	dir := t.TempDir()
 	for _, selection := range []struct {
@@ -331,9 +331,9 @@ func TestDiscoverCredentialWebIdentityClientID(t *testing.T) {
 				name, id string
 				set      bool
 			}{
-				{"row 23 set", "client", true},
-				{"row 24 unset", "", false},
-				{"row 24 empty", "", true},
+				{"client ID set", "client", true},
+				{"client ID unset", "", false},
+				{"client ID empty", "", true},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					env := map[string]string{selection.key: selection.value}
@@ -362,7 +362,7 @@ func TestCredentialDiscoveryErrorUnwrap(t *testing.T) {
 	}
 }
 
-// Spec integration row 1: a client secret from the process environment exchanges a token.
+// A client secret from the process environment exchanges a token.
 func TestDiscoverCredentialClientSecretExchange(t *testing.T) {
 	req := exchangeWithDiscoveredCredential(t, map[string]string{
 		"KEYCARD_CLIENT_ID": "client", "KEYCARD_CLIENT_SECRET": "secret",
@@ -373,7 +373,7 @@ func TestDiscoverCredentialClientSecretExchange(t *testing.T) {
 	}
 }
 
-// Spec integration row 2: a projected token file exchanges a token on the same path.
+// A projected token file exchanges a token on the same path.
 func TestDiscoverCredentialWorkloadExchange(t *testing.T) {
 	req := exchangeWithDiscoveredCredential(t, map[string]string{
 		"AWS_WEB_IDENTITY_TOKEN_FILE": writeDiscoveryToken(t, "projected"),

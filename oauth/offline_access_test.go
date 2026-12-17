@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Spec row 36: authorize and authenticate send only listed scopes and preserve inherited scope.
+// Authorize and authenticate send only listed scopes and preserve inherited scope.
 func TestPKCEOfflineAccessAuthorize(t *testing.T) {
 	for _, tc := range []struct {
 		name, query  string
@@ -54,7 +54,7 @@ func TestPKCEOfflineAccessAuthorize(t *testing.T) {
 	}
 }
 
-// Spec row 36: the code exchange reports response scope independently of refresh-token presence.
+// The code exchange reports response scope independently of refresh-token presence.
 func TestPKCEOfflineAccessGrant(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, refreshToken string
@@ -75,7 +75,7 @@ func TestPKCEOfflineAccessGrant(t *testing.T) {
 	}
 }
 
-// Spec row 37: refresh succeeds without filling an omitted scope from the request or original grant.
+// Refresh succeeds without filling an omitted scope from the request or original grant.
 func TestPKCEOfflineAccessRefresh(t *testing.T) {
 	for _, tc := range []struct {
 		name, priorScope string
@@ -101,7 +101,7 @@ func TestPKCEOfflineAccessRefresh(t *testing.T) {
 	}
 }
 
-// Spec row 39: device authorization sends offline_access only when listed.
+// Device authorization sends offline_access only when listed.
 func TestDeviceOfflineAccessRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -129,7 +129,7 @@ func TestDeviceOfflineAccessRequest(t *testing.T) {
 	}
 }
 
-// Spec row 40: successful device polling reports scope independently of refresh-token presence.
+// Successful device polling reports scope independently of refresh-token presence.
 func TestDeviceOfflineAccessGrant(t *testing.T) {
 	for _, tc := range []struct {
 		name, scope, refreshToken string
@@ -157,7 +157,7 @@ func TestDeviceOfflineAccessGrant(t *testing.T) {
 	}
 }
 
-// Spec row 41: refreshing a device grant with offline_access leaves omitted scope unset.
+// Refreshing a device grant with offline_access leaves omitted scope unset.
 func TestDeviceOfflineAccessRefresh(t *testing.T) {
 	zone := newFakeZone(t)
 	zone.script(stepToken, offlineRefreshResponse())

@@ -17,11 +17,11 @@ import (
 	"github.com/keycardai/go-sdk/internal/printed/printedtest"
 )
 
-// Spec row 9 (client-secret): the client authentication result shows the header
+// The client authentication result shows the header
 // name Authorization and no header value or client secret.
-// Spec row 38 (device-authorization): no printed form of a DeviceAuthorization
+// No printed form of a DeviceAuthorization
 // holds the device_code, and every other field is shown.
-// Spec row 27 (token-exchange): no printed form of a token-exchange request or a
+// No printed form of a token-exchange request or a
 // token response holds a token, and every other field is shown.
 //
 // TestPrintLeavesOutSecrets builds each type that holds a secret the way a caller
@@ -344,9 +344,9 @@ func TestPrintLeavesOutSecrets(t *testing.T) {
 	}
 }
 
-// Spec row 38 (device-authorization): the JSON of a DeviceAuthorization has the
+// The JSON of a DeviceAuthorization has the
 // device_code.
-// Spec row 27 (token-exchange): the JSON of a token response has every token.
+// The JSON of a token response has every token.
 //
 // TestJSONKeepsSecrets checks that encoding/json still writes the values that the
 // printed forms leave out, so persisted tokens and device authorizations still work.

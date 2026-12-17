@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// Spec row 4f: reject a request ClientID with Basic before cold discovery.
+// Reject a request ClientID with Basic before cold discovery.
 func TestTokenExchangeClient_RejectsClientIDWithBasic(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected HTTP request: %s %s", r.Method, r.URL.Path)
@@ -34,7 +34,7 @@ func TestTokenExchangeClient_RejectsClientIDWithBasic(t *testing.T) {
 	}
 }
 
-// Spec row 4f: a ClientSecretCredential with a request ClientID is rejected before discovery.
+// A ClientSecretCredential with a request ClientID is rejected before discovery.
 func TestTokenExchangeClient_RejectsClientIDWithCredentialBasic(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected HTTP request: %s %s", r.Method, r.URL.Path)
@@ -57,7 +57,7 @@ func TestTokenExchangeClient_RejectsClientIDWithCredentialBasic(t *testing.T) {
 	}
 }
 
-// Spec row 4g: an explicit assertion suppresses Basic with or without a request ClientID.
+// An explicit assertion suppresses Basic with or without a request ClientID.
 func TestTokenExchangeClient_AssertionTakesPrecedenceOverBasic(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -174,7 +174,7 @@ func TestTokenExchangeClient_ExchangeToken(t *testing.T) {
 	}
 }
 
-// Spec row 3: Basic authenticates without a body client ID.
+// Basic authenticates without a body client ID.
 func TestTokenExchangeClient_BasicAuth(t *testing.T) {
 	var receivedAuth string
 
@@ -258,13 +258,13 @@ func TestTokenExchangeClient_AssertionCredential(t *testing.T) {
 		name, callerAssertion, callerID, preparedID, wantID string
 		sourceError                                         error
 	}{
-		// Spec row 4b: prepared authentication preserves caller scope and resource.
+		// Prepared authentication preserves caller scope and resource.
 		{name: "prepare", preparedID: "credential-id", wantID: "credential-id"},
-		// Spec row 4c: a supplied assertion skips preparation.
+		// A supplied assertion skips preparation.
 		{name: "caller assertion", callerAssertion: "caller-assertion", callerID: "caller-id", wantID: "caller-id"},
-		// Spec row 4d: source failure sends no token POST.
+		// Source failure sends no token POST.
 		{name: "source failure", sourceError: sourceError},
-		// Spec row 4e: the prepared ID replaces the caller's or is omitted.
+		// The prepared ID replaces the caller's or is omitted.
 		{name: "replace caller ID", callerID: "caller-id", preparedID: "credential-id", wantID: "credential-id"},
 		{name: "omit caller ID", callerID: "caller-id"},
 	} {

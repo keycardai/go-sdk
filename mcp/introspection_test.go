@@ -68,9 +68,9 @@ func singleIntrospectionBinding(t *testing.T, key *rsa.PrivateKey, opts ...Beare
 	return bindingAuth(t, b, append([]BearerAuthOption{WithBearerKeyring(&pubKeyring{pub: &key.PublicKey})}, opts...)...)
 }
 
-// Spec row 18 (bearer-token-verification-middleware): send the presented token and configured credential; active runs the handler.
-// Spec row 2 (net-http): pass the option and application credential through net/http.
-// Spec integration row 3 (bearer-token-verification-middleware) and row 1 (net-http), hermetic: the owning Application can introspect another client's token.
+// Send the presented token and configured credential; active runs the handler.
+// Pass the option and application credential through net/http.
+// The owning Application can introspect another client's token.
 func TestBearerIntrospection_ActiveTokenFromAnotherClient(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, bindingMCP)
@@ -101,8 +101,8 @@ func TestBearerIntrospection_ActiveTokenFromAnotherClient(t *testing.T) {
 	}
 }
 
-// Spec row 19 (bearer-token-verification-middleware): an inactive token gets a 401 challenge, with metadata only on the matching route.
-// Spec row 3 (net-http): an inactive token never reaches the handler.
+// An inactive token gets a 401 challenge, with metadata only on the matching route.
+// An inactive token never reaches the handler.
 func TestBearerIntrospection_InactiveChallenge(t *testing.T) {
 	key := bindingKey(t)
 	client := introspectionClient(t, func(*http.Request) (*http.Response, error) {
@@ -115,8 +115,8 @@ func TestBearerIntrospection_InactiveChallenge(t *testing.T) {
 	assertBindingResponse(t, sendBindingRequest(h, bindingHost+"/elsewhere", token, nil), 401, "invalid_token", "")
 }
 
-// Spec row 20 (bearer-token-verification-middleware): any introspection failure is a 503 without a challenge.
-// Spec row 4 (net-http): the introspection failure does not reach the HTTP handler.
+// Any introspection failure is a 503 without a challenge.
+// The introspection failure does not reach the HTTP handler.
 func TestBearerIntrospection_FailuresAreUnavailable(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, bindingMCP)
@@ -163,8 +163,8 @@ func TestBearerIntrospection_FailuresAreUnavailable(t *testing.T) {
 	}
 }
 
-// Spec row 21 (bearer-token-verification-middleware): invalid local tokens and disabled introspection make no discovery or introspection request.
-// Spec row 1 (net-http): omission or false preserves local verification.
+// Invalid local tokens and disabled introspection make no discovery or introspection request.
+// Omission or false preserves local verification.
 func TestBearerIntrospection_SkipsDisabledAndInvalidTokens(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, bindingMCP)
@@ -183,8 +183,8 @@ func TestBearerIntrospection_SkipsDisabledAndInvalidTokens(t *testing.T) {
 	}
 }
 
-// Spec row 22 (bearer-token-verification-middleware): the same token is checked on every request.
-// Spec integration row 4 (bearer-token-verification-middleware), hermetic: the session becomes revoked between requests.
+// The same token is checked on every request.
+// The session becomes revoked between requests.
 func TestBearerIntrospection_ObservesRevocation(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, bindingMCP)
@@ -204,8 +204,8 @@ func TestBearerIntrospection_ObservesRevocation(t *testing.T) {
 	}
 }
 
-// Spec row 23 (bearer-token-verification-middleware): missing, non-authenticating and unkeyed multi-zone credentials fail at construction.
-// Spec row 5 (net-http): the net/http constructor reports a configuration error for a credential without client authentication.
+// Missing, non-authenticating and unkeyed multi-zone credentials fail at construction.
+// The net/http constructor reports a configuration error for a credential without client authentication.
 func TestBearerIntrospection_RejectsInvalidConfiguration(t *testing.T) {
 	b := makeBinding(t, bindingIssuer, WithResourceIdentifier(bindingMCP))
 	key := bindingKey(t)
@@ -233,7 +233,7 @@ func TestBearerIntrospection_RejectsInvalidConfiguration(t *testing.T) {
 	expectBindingConfigError(t, err)
 }
 
-// Spec row 24 (bearer-token-verification-middleware): the verified issuer selects its credential, or fails closed without an upstream request.
+// The verified issuer selects its credential, or fails closed without an upstream request.
 func TestBearerIntrospection_RoutesByVerifiedIssuer(t *testing.T) {
 	key := bindingKey(t)
 	a, b, c := "https://a.keycard.cloud", "https://b.keycard.cloud", "https://c.keycard.cloud"
@@ -276,19 +276,19 @@ func TestBearerIntrospection_RoutesByVerifiedIssuer(t *testing.T) {
 	}
 }
 
-// Spec rows 25, 25a and 25b (bearer-token-verification-middleware): introspection precedes the scope check.
+// Introspection precedes the scope check.
 func TestBearerIntrospection_InsufficientScope(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, bindingMCP)
 	for _, tc := range []struct {
-		row, body, challenge string
-		upstream, status     int
+		name, body, challenge string
+		upstream, status      int
 	}{
-		{"25", `{"active":true}`, "insufficient_scope", 200, 403},
-		{"25a", `{"active":false}`, "invalid_token", 200, 401},
-		{"25b", `{"error":"server_error"}`, "", 500, 503},
+		{"active token lacks scope", `{"active":true}`, "insufficient_scope", 200, 403},
+		{"inactive token takes precedence", `{"active":false}`, "invalid_token", 200, 401},
+		{"upstream failure takes precedence", `{"error":"server_error"}`, "", 500, 503},
 	} {
-		t.Run("row "+tc.row, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			client := introspectionClient(t, func(r *http.Request) (*http.Response, error) {
 				calls++
@@ -310,7 +310,7 @@ func TestBearerIntrospection_InsufficientScope(t *testing.T) {
 	}
 }
 
-// Spec integration row 5 (bearer-token-verification-middleware), hermetic: a later audience passes local verification but the zone reports it inactive.
+// A later audience passes local verification but the zone reports it inactive.
 func TestBearerIntrospection_LaterAudienceIsRejectedByZone(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, "https://different.example", bindingMCP)
@@ -370,8 +370,8 @@ func TestBearerIntrospection_LogsEachFailureOnce(t *testing.T) {
 	}
 }
 
-// Spec row 22 (bearer-token-verification-middleware): requests reuse discovery but not introspection results.
-// Spec row 5 (base): discovery failures for a missing required endpoint use the negative TTL.
+// Requests reuse discovery but not introspection results.
+// Discovery failures for a missing required endpoint use the negative TTL.
 func TestBearerIntrospection_CachesDiscovery(t *testing.T) {
 	key := bindingKey(t)
 	token := bindingToken(t, key, bindingIssuer, bindingMCP)
@@ -415,7 +415,7 @@ func TestBearerIntrospection_CachesDiscovery(t *testing.T) {
 	}
 }
 
-// Spec row 20 (bearer-token-verification-middleware): each verified zone logs its own failure cause once.
+// Each verified zone logs its own failure cause once.
 func TestBearerIntrospection_LogsFailurePerVerifiedIssuer(t *testing.T) {
 	key := bindingKey(t)
 	a, b := "https://a.keycard.cloud", "https://b.keycard.cloud"
@@ -478,7 +478,7 @@ func TestBearerIntrospection_LogsFailurePerVerifiedIssuer(t *testing.T) {
 	}
 }
 
-// Spec row 23 (bearer-token-verification-middleware): reject unusable introspection issuer configuration before serving requests.
+// Reject unusable introspection issuer configuration before serving requests.
 func TestBearerIntrospection_RejectsInvalidIssuerURLsAtConstruction(t *testing.T) {
 	for _, issuer := range []string{"http://keycard.cloud", "/relative", "https://:443", "", "https://keycard.cloud?query=value"} {
 		t.Run("trusted issuer "+issuer, func(t *testing.T) {
@@ -512,7 +512,7 @@ func TestBearerIntrospection_RejectsInvalidIssuerURLsAtConstruction(t *testing.T
 	})
 }
 
-// Spec row 12b (base): middleware can introspect against a loopback HTTP issuer.
+// Middleware can introspect against a loopback HTTP issuer.
 func TestBearerIntrospection_AllowsLoopbackIssuer(t *testing.T) {
 	const issuer = "http://localhost:8080"
 	key := bindingKey(t)

@@ -82,7 +82,7 @@ func assertPeerOverflow(t *testing.T, err error, limit int64, status int, retrya
 	}
 }
 
-// Spec row 9: the default accepts peers larger than 1 MiB.
+// The default accepts peers larger than 1 MiB.
 func TestPeerResponseDefaultAcceptsMoreThanOneMiB(t *testing.T) {
 	server := peerReply(t, http.StatusOK, mib, false)
 	for _, invoke := range []bool{false, true} {
@@ -92,7 +92,7 @@ func TestPeerResponseDefaultAcceptsMoreThanOneMiB(t *testing.T) {
 	}
 }
 
-// Spec row 10: gzip is bounded by decoded bytes.
+// Gzip is bounded by decoded bytes.
 func TestPeerResponseDecodedGzipLimit(t *testing.T) {
 	server := peerReply(t, http.StatusOK, 1024, true)
 	for _, invoke := range []bool{false, true} {
@@ -100,7 +100,7 @@ func TestPeerResponseDecodedGzipLimit(t *testing.T) {
 	}
 }
 
-// Spec row 10a: an oversized reply keeps status-specific retryability.
+// An oversized reply keeps status-specific retryability.
 func TestPeerResponseOverflowClassification(t *testing.T) {
 	for _, status := range []int{200, 429, 503} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestPeerResponseOverflowClassification(t *testing.T) {
 	}
 }
 
-// Spec row 11: the peer option can lower or raise the cap.
+// The peer option can lower or raise the cap.
 func TestPeerResponseConfigurableLimit(t *testing.T) {
 	small := peerReply(t, http.StatusOK, 256, false)
 	large := peerReply(t, http.StatusOK, 64*mib, false)
@@ -128,7 +128,7 @@ func TestPeerResponseConfigurableLimit(t *testing.T) {
 	}
 }
 
-// Spec row 11: the peer option does not change the token exchange cap.
+// The peer option does not change the token exchange cap.
 func TestPeerResponseLimitDoesNotAffectTokenExchange(t *testing.T) {
 	var zone *httptest.Server
 	zone = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
