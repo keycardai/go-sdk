@@ -514,8 +514,8 @@ grant. requireClientAuthenticator is gone. A credential that returns no
 result and no error now fails the exchange before the request is sent,
 instead of sending it without client authentication.
 - addClientAuthentication returns the credential's error as is, as the
-code exchange already did. The WaitForToken doc says the same. The RefreshAuthorization doc now says
-"as is" instead of "wrapped".
+  code exchange already did. WaitForToken and RefreshAuthorization also
+  document that they return the error unchanged.
 - TestExchangeAuthorizationCode_CredentialReturnsNoResult covers the nil
 result. TestRefreshAuthorization_ClientAuthenticationFails checks that
 the credential's error is the same value, not only that it matches with
@@ -1215,7 +1215,7 @@ token exchange (oauth.TokenExchangeClient.Impersonate). Configured via environme
 `go run ./examples/impersonation`.
 - Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
 - * fix(oauth): require resource for impersonation and reuse the client-credentials grant
-- - Require ImpersonateRequest.Resource and validate it before any network call,
+- Require ImpersonateRequest.Resource and validate it before any network call,
   alongside UserIdentifier.
 - Mint the actor token by reusing the existing ClientCredentialsClient instead
   of a hand-rolled client_credentials POST. TokenExchangeClient now lazily
