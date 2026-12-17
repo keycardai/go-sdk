@@ -103,6 +103,7 @@ var permanentErrorCodes = map[string]struct{}{
 	"insufficient_authorization": {},
 	"invalid_client":             {},
 	"invalid_grant":              {},
+	"unsupported_token_type":     {},
 }
 
 // PermanentErrorCodes returns a copy of the set of permanent OAuth error codes.

@@ -217,7 +217,7 @@ func TestExchangeAuthorizationCode_ConfidentialClient(t *testing.T) {
 	}
 }
 
-// Spec row 7 (authorization code with PKCE): a typed token endpoint error.
+// A token endpoint error is typed, and HTTP 400 invalid_grant is permanent.
 func TestExchangeAuthorizationCode_OAuthError(t *testing.T) {
 	as := newAuthServer()
 	defer as.Close()

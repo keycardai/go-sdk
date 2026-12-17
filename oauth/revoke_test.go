@@ -264,7 +264,7 @@ func TestRevokeToken_InvalidInput(t *testing.T) {
 }
 
 // Spec row 7: OAuth errors preserve the status, code and description.
-// Spec row 12: invalid_grant and unsupported_token_type follow base retryability.
+// invalid_grant and unsupported_token_type are permanent on a 4xx; HTTP 429 or 5xx stays retryable.
 // Spec row 13: an exchanged access token produces unsupported_token_type.
 // Spec row 14: an access token without sid produces unsupported_token_type.
 // Spec row 15: a recognized token from another issuer produces unsupported_token_type.
@@ -276,10 +276,12 @@ func TestRevokeToken_OAuthErrors(t *testing.T) {
 	}{
 		{"client authentication failed", "invalid_client", http.StatusUnauthorized, false},
 		{"token issued to another client", "invalid_grant", http.StatusBadRequest, false},
-		{"exchanged access token with act", "unsupported_token_type", http.StatusBadRequest, true},
-		{"access token without sid", "unsupported_token_type", http.StatusBadRequest, true},
-		{"recognized token from another issuer", "unsupported_token_type", http.StatusBadRequest, true},
+		{"exchanged access token with act", "unsupported_token_type", http.StatusBadRequest, false},
+		{"access token without sid", "unsupported_token_type", http.StatusBadRequest, false},
+		{"recognized token from another issuer", "unsupported_token_type", http.StatusBadRequest, false},
 		{"status takes precedence over code", "invalid_client", http.StatusServiceUnavailable, true},
+		{"rate limited with unsupported token type", "unsupported_token_type", http.StatusTooManyRequests, true},
+		{"server error with unsupported token type", "unsupported_token_type", http.StatusServiceUnavailable, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"error":%q,"error_description":%q,"reason":"test_reason"}`, tc.code, tc.name)

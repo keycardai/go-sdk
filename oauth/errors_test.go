@@ -16,7 +16,8 @@ import (
 	"unicode/utf8"
 )
 
-// Spec rows 14 and 15 (token exchange): the permanent code set and typed classification agree.
+// The permanent code set and the typed classification agree, and HTTP 429 or
+// 5xx stays retryable whatever the code.
 func TestPermanentErrorCodes(t *testing.T) {
 	want := map[string]struct{}{
 		"access_denied":              {},
@@ -24,6 +25,7 @@ func TestPermanentErrorCodes(t *testing.T) {
 		"insufficient_authorization": {},
 		"invalid_client":             {},
 		"invalid_grant":              {},
+		"unsupported_token_type":     {},
 	}
 	codes := PermanentErrorCodes()
 	if !maps.Equal(codes, want) {
@@ -38,9 +40,11 @@ func TestPermanentErrorCodes(t *testing.T) {
 	if !maps.Equal(PermanentErrorCodes(), want) {
 		t.Fatal("changing the returned set changed the classifier")
 	}
-	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
-		if e := (&OAuthError{Status: status, ErrorCode: "invalid_grant"}); !e.Retryable() {
-			t.Errorf("HTTP %d invalid_grant: expected a retryable error", status)
+	for _, code := range []string{"invalid_grant", "unsupported_token_type"} {
+		for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+			if e := (&OAuthError{Status: status, ErrorCode: code}); !e.Retryable() {
+				t.Errorf("HTTP %d %s: expected a retryable error", status, code)
+			}
 		}
 	}
 }

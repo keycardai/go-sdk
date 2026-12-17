@@ -141,7 +141,7 @@ func TestRefreshAuthorization(t *testing.T) {
 			wantDiscovery: 0,
 			wantToken:     rotated,
 		},
-		"row 15: invalid_grant is permanent": {
+		"invalid_grant is permanent": {
 			req:  RefreshAuthorizationRequest{RefreshToken: "refresh-0", ClientID: "public-1"},
 			step: stepOAuthError("invalid_grant"),
 			wantForm: url.Values{

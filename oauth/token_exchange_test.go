@@ -328,7 +328,7 @@ func TestTokenExchangeClient_AssertionCredential(t *testing.T) {
 	}
 }
 
-// Spec row 7 (base): HTTP 400 invalid_grant is permanent and is not retried.
+// HTTP 400 invalid_grant is permanent and is not retried.
 func TestTokenExchangeClient_ErrorResponse(t *testing.T) {
 	var tokenRequests atomic.Int32
 	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
