@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,6 +71,73 @@ func oauthErrorResponder(status int, code string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
+	}
+}
+
+func TestInsufficientAuthorization(t *testing.T) {
+	const resource = "https://api.example.com"
+	const errorURI = "https://auth.example.com/error"
+	const reason = "denied"
+	const insufficient = "insufficient_authorization"
+	operations := map[string]func(*TokenExchangeClient) (*TokenResponse, error){
+		"exchange": func(client *TokenExchangeClient) (*TokenResponse, error) {
+			return client.ExchangeToken(context.Background(), TokenExchangeRequest{SubjectToken: "subject", Resource: resource})
+		},
+		"impersonation": func(client *TokenExchangeClient) (*TokenResponse, error) {
+			return client.Impersonate(context.Background(), ImpersonateRequest{UserIdentifier: "user@example.com", Resource: resource})
+		},
+	}
+	cases := []struct {
+		name               string
+		status             int
+		code, description  string
+		matches, retryable bool
+	}{
+		// Spec row 8: missing delegated grant.
+		{"missing-grant", http.StatusBadRequest, insufficient, "User authorization is required for resource " + resource, true, false},
+		// Spec row 9: consent required.
+		{"consent", http.StatusBadRequest, insufficient, "User consent is required.", true, false},
+		// Spec row 10: retryable HTTP status takes precedence.
+		{"rate-limit", http.StatusTooManyRequests, insufficient, "", false, true},
+		{"unavailable", http.StatusServiceUnavailable, insufficient, "", false, true},
+		// Spec row 11: a different OAuth error code does not match.
+		{"access-denied", http.StatusBadRequest, "access_denied", "", false, false},
+		{"nonstandard-status", 600, insufficient, "", false, true},
+	}
+	for name, operation := range operations {
+		for _, tc := range cases {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				f := newImpersonateFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(tc.status)
+					_ = json.NewEncoder(w).Encode(map[string]string{
+						"error": tc.code, "error_description": tc.description, "error_uri": errorURI, "reason": reason,
+					})
+				})
+				_, err := operation(NewTokenExchangeClient(f.server.URL))
+				oauthErr, ok := err.(*OAuthError)
+				if !ok {
+					t.Fatalf("expected *OAuthError, got %T: %v", err, err)
+				}
+				if oauthErr.Status != tc.status || oauthErr.ErrorCode != tc.code || oauthErr.ErrorURI != errorURI ||
+					oauthErr.ErrorDescription == nil || *oauthErr.ErrorDescription != tc.description ||
+					oauthErr.Reason == nil || *oauthErr.Reason != reason {
+					t.Errorf("unexpected OAuth error fields: %#v", oauthErr)
+				}
+				if got := oauthErr.Retryable(); got != tc.retryable {
+					t.Errorf("Retryable() = %t, want %t", got, tc.retryable)
+				}
+				if got := IsInsufficientAuthorization(err); got != tc.matches {
+					t.Errorf("IsInsufficientAuthorization(err) = %t, want %t", got, tc.matches)
+				}
+				if got := IsInsufficientAuthorization(fmt.Errorf("token operation: %w", err)); got != tc.matches {
+					t.Errorf("IsInsufficientAuthorization(wrapped err) = %t, want %t", got, tc.matches)
+				}
+				if len(f.calls) != 1 {
+					t.Errorf("token request count = %d, want 1", len(f.calls))
+				}
+			})
+		}
 	}
 }
 

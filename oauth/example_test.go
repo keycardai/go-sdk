@@ -10,6 +10,15 @@ import (
 	"github.com/keycardai/go-sdk/oauth"
 )
 
+func ExampleIsInsufficientAuthorization() {
+	err := fmt.Errorf("token exchange: %w", &oauth.OAuthError{
+		ErrorCode: "insufficient_authorization",
+		Status:    http.StatusBadRequest,
+	})
+	fmt.Println(oauth.IsInsufficientAuthorization(err))
+	// Output: true
+}
+
 func ExampleDiscoverCredential() {
 	credential, err := oauth.DiscoverCredential(map[string]string{
 		"KEYCARD_CLIENT_ID":     "my-client",

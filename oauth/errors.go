@@ -96,6 +96,17 @@ func (e *OAuthError) Error() string {
 
 func (e *OAuthError) Unwrap() error { return e.Err }
 
+// IsInsufficientAuthorization reports whether err wraps an OAuth authorization
+// denial without a retryable HTTP status.
+func IsInsufficientAuthorization(err error) bool {
+	var oauthErr *OAuthError
+	if !errors.As(err, &oauthErr) || oauthErr == nil || oauthErr.ErrorCode != "insufficient_authorization" {
+		return false
+	}
+	status := oauthErr.Status
+	return status != http.StatusTooManyRequests && status < http.StatusInternalServerError
+}
+
 // Retryable reports whether repeating the request unchanged could succeed.
 func (e *OAuthError) Retryable() bool {
 	if e.Status == http.StatusTooManyRequests || e.Status >= http.StatusInternalServerError {
